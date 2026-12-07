@@ -27,13 +27,15 @@
     <meta property="og:url"         content="https://sshborg.com/ja/changelog.html">
     <meta property="og:title"       content="SSHBorg – 変更履歴 (Android)">
     <meta property="og:description" content="SSHBorg（Android）のリリース履歴：各バージョンの変更点。">
-    <meta property="og:image"       content="https://sshborg.com/logo.png">
+    <meta property="og:image"       content="https://sshborg.com/og-image.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="627">
     <meta property="og:locale"      content="ja_JP">
     <!-- Twitter Card -->
-    <meta name="twitter:card"        content="summary">
+    <meta name="twitter:card"        content="summary_large_image">
     <meta name="twitter:title"       content="SSHBorg – 変更履歴 (Android)">
     <meta name="twitter:description" content="SSHBorg（Android）のリリース履歴：各バージョンの変更点。">
-    <meta name="twitter:image"       content="https://sshborg.com/logo.png">
+    <meta name="twitter:image"       content="https://sshborg.com/og-image.jpg">
     <!-- JSON-LD -->
     <script type="application/ld+json">
     {
@@ -563,6 +565,55 @@
         <a class="tab" href="changelog-ios.html">iOS</a>
     </div>
 
+        <article class="release">
+            <h2>1.23.0<span class="release-date">2026-11-28</span></h2>
+            <ul>
+                <li>OSC 52 に対応しました。ホストの設定でオンにします。</li>
+                <li>mosh のセッションでのターミナル履歴を、mosh に可能な範囲で改善しました。</li>
+                <li>SFTP ブラウザで、パス内のフォルダをタップしてそこへ移動できます。パスを手で書くこともできます。</li>
+                <li>ポート転送が -R にも対応し、開けないトンネルがあっても接続が切れなくなりました。</li>
+                <li>等幅フォントをアプリ全体で統一しました（端末任せではなく）。</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.22.0<span class="release-date">2026-11-11</span></h2>
+            <ul>
+                <li>ホスト一覧に、各ホストへ最後に接続した時期が表示されます。</li>
+                <li>mosh のセッションは、選んだ時間だけネットワークを失っても生き続けます（最長 1 日）。接続が途切れている間の電池消耗も減りました。</li>
+                <li>設定のバックアップに、これまで含まれていなかった端末と SFTP の設定 3 件が加わりました。</li>
+                <li>PIN のロック画面でキーボードが出たままになりません。</li>
+                <li>サードパーティのライブラリを更新し、SSH とファイル転送の層を強化しました。</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.21.0<span class="release-date">2026-10-31</span></h2>
+            <ul>
+                <li>mosh に対応しました。ネットワークが変わっても接続が維持されます。</li>
+                <li>ホストを編集しても、一覧の並び替えに使う統計が消えなくなりました。</li>
+                <li>アプリロックの PIN を設定・確認しても、動作の遅い端末でアプリが固まらなくなりました。</li>
+                <li>ホスト鍵が変わったサーバーはそれをはっきり知らせ、新しい鍵を受け入れると保存されていた鍵が置き換わります。</li>
+                <li>端末とファイル処理の堅牢化。</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.20.0<span class="release-date">2026-10-18</span></h2>
+            <ul>
+                <li>対応範囲が広がり、Android 9 でも使えるようになりました。</li>
+                <li>サーバーがログイン前に表示するメッセージが、パスワードの入力欄の上に出るようになりました。入力する前に読めます。</li>
+                <li>キーボードが勝手に出てこなくなりました。セッションごとに離れたときの状態を保ち、ロック画面の上にも出ません。</li>
+                <li>生成する ed25519 鍵は、ssh-keygen が書くのとまったく同じ形式で書き出されます。</li>
+                <li>テレビではリモコンの OK キーでターミナルのキーボードが開きます。</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.19.1<span class="release-date">2026-10-08</span></h2>
+            <ul>
+                <li>横向きでターミナルの文字がナビゲーションバーの下に隠れることがなくなり、画面の丸い角で切れることもなくなりました。</li>
+                <li>コピーのボタンが選択範囲に合わせて出るようになり、ステータスバーや前面カメラの下に入らなくなりました。</li>
+                <li>ログインの表示が短くても、すぐに読めます。最初の行が、自動で隠れるタイトルバーの下から始まります。</li>
+                <li>ダウンロードが別のフォルダーにある同名のファイルと競合しなくなり、上書きでは正しいファイルが置き換わります。</li>
+            </ul>
+        </article>
         <article class="release">
             <h2>1.19.0<span class="release-date">2026-10-02</span></h2>
             <ul>

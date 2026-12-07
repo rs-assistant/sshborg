@@ -27,13 +27,15 @@
     <meta property="og:url"         content="https://sshborg.com/es/docs.html">
     <meta property="og:title"       content="SSHBorg – Guía de usuario">
     <meta property="og:description" content="Guía operativa de SSHBorg para Android e iOS: claves SSH, jump hosts, reenvío de agente, sugerencias de comandos, tmux y más.">
-    <meta property="og:image"       content="https://sshborg.com/logo.png">
+    <meta property="og:image"       content="https://sshborg.com/og-image.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="627">
     <meta property="og:locale"      content="es_ES">
     <!-- Twitter Card -->
-    <meta name="twitter:card"        content="summary">
+    <meta name="twitter:card"        content="summary_large_image">
     <meta name="twitter:title"       content="SSHBorg – Guía de usuario">
     <meta name="twitter:description" content="Guía operativa de SSHBorg para Android e iOS: claves SSH, jump hosts, reenvío de agente, sugerencias de comandos, tmux y más.">
-    <meta name="twitter:image"       content="https://sshborg.com/logo.png">
+    <meta name="twitter:image"       content="https://sshborg.com/og-image.jpg">
     <!-- JSON-LD -->
     <script type="application/ld+json">
     {
@@ -541,6 +543,9 @@
             <li><a href="#legacy-ciphers">Cifrados heredados</a></li>
             <li><a href="#connection-drops">Caídas de conexión</a></li>
             <li class="sub"><a href="#connection-drops">tmux / screen</a></li>
+            <li><a href="#mosh">Mosh (experimental)</a></li>
+            <li class="sub"><a href="#mosh">Qué necesita el servidor</a></li>
+            <li class="sub"><a href="#mosh">A través de un bastión</a></li>
             <li><a href="#jump-hosts">Jump Hosts</a></li>
             <li class="sub"><a href="#jump-hosts">Cadenas multi-salto</a></li>
             <li><a href="#sessions">Sesiones múltiples</a></li>
@@ -569,8 +574,12 @@
             <h3>Verificación de la huella del host</h3>
             <p>En la primera conexión, SSHBorg muestra la huella del servidor y te pide que la aceptes. Es una comprobación de seguridad: garantiza que te estás conectando a la máquina correcta y no a un impostor. Verifica que la huella coincida con la que te proporcionó el administrador del servidor antes de aceptarla.</p>
             <p>Una vez aceptada, la huella se almacena localmente. Si cambia en una conexión futura, SSHBorg te avisará — podría indicar una reinstalación del servidor, una rotación de claves o un ataque man-in-the-middle.</p>
+            <p>El aviso es inconfundible: una línea en rojo que dice que esta no es la clave guardada para este host, la huella de la clave que el servidor acaba de ofrecer y un botón que dice <strong>Sustituir clave</strong> en lugar de <em>Confiar</em>. Al aceptar, la clave guardada se sustituye de verdad, así que la siguiente conexión vuelve a ser silenciosa; a un host de salto se le pregunta exactamente igual. Si no esperabas el cambio, no lo aceptes: pregunta primero a quien administra el servidor.</p>
             <div class="callout callout-info">
-                <div class="callout-label">// CONSEJO</div>
+                <h3>El mensaje del servidor antes de iniciar sesión</h3>
+            <p>Muchos servidores envían un mensaje antes de dejar entrar a nadie: un aviso legal, una ventana de mantenimiento, un número de referencia que citar. SSHBorg lo muestra sobre la petición de contraseña, así lo lees antes de escribir, y se queda a la vista si la contraseña se rechaza y se vuelve a pedir.</p>
+            <p>Aparece siempre que la app te pide una contraseña — en el terminal y en el gestor de archivos. Con la contraseña guardada o con una clave no hay petición, así que no hay nada que mostrar. El mensaje se muestra tal como lo dibujó el servidor: las líneas nunca se parten, de modo que un banner maquetado en columnas conserva su forma, y el cuadro se desplaza hacia abajo y hacia los lados cuando no cabe. En Android TV el cuadro tiene el foco en cuanto se abre el diálogo: desplázalo con el D-pad, y cuando no queda nada por desplazar el foco pasa al campo de la contraseña.</p>
+            <div class="callout-label">// CONSEJO</div>
                 Puedes comprobar la huella del servidor en cualquier momento con:
                 <pre><code>ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub</code></pre>
             </div>
@@ -614,6 +623,7 @@
             <p>El gestor de archivos SFTP te permite explorar, subir, descargar, renombrar y eliminar archivos en tu servidor directamente desde el teléfono. Ábrelo desde la pantalla de hosts con <strong>Archivos</strong> en el menú de un host.</p>
             <h3>Navegación</h3>
             <p>Toca una carpeta para abrirla. Usa la flecha de retroceso o toca cualquier segmento de la barra de ruta para subir en el árbol de directorios. Al tocar un archivo se abre lo que puedes hacer con él: descargar, abrir en el editor, renombrar, eliminar.</p>
+            <p>La ruta también se puede escribir: el lápiz al final de la barra la convierte en un campo. Una <code>~</code> inicial es tu carpeta personal, un nombre suelto parte de la carpeta actual y <code>..</code> sube un nivel, como en un shell. Si lo que has escrito no es una carpeta, no se mueve nada y se muestra el motivo.</p>
             <p>Los enlaces simbólicos se muestran con un pequeño distintivo de cadena. Al tocar un enlace simbólico se navega a su destino: si apunta a un directorio se entra en él; si apunta a un archivo se comporta como un archivo normal.</p>
             <h3>Subir archivos</h3>
             <p>Toca el botón de <strong>subida</strong> (↑) para seleccionar uno o varios archivos del almacenamiento del teléfono. La subida comienza de inmediato y el progreso se muestra en la parte superior de la pantalla.</p>
@@ -749,6 +759,9 @@ setopt APPEND_HISTORY SHARE_HISTORY</code></pre>
                 <li><strong>Copiar texto</strong> — mantén pulsado en cualquier lugar del terminal para entrar en modo selección. Arrastra los controladores para ajustar el área seleccionada, luego toca <em>Copiar selección</em> para copiar solo el texto resaltado, o <em>Copiar todo</em> para copiar toda la salida. Toca fuera para cancelar. En iOS, una pulsación larga selecciona la palabra bajo el dedo y abre el menú del sistema con <em>Copiar</em>, <em>Pegar</em> y <em>Seleccionar todo</em>; arrastra desde un extremo de la selección para ampliarla.</li>
                 <li><strong>Pegar</strong> — usa el botón <em>Pegar</em> en la barra de teclas adicionales (visible cuando el teclado está abierto).</li>
             </ul>
+            <p><strong>El host puede copiar por ti, si se lo permites.</strong> Un programa del servidor — tmux, vim, un script — puede poner texto directamente en el portapapeles del dispositivo enviando <code>OSC 52</code>. Está desactivado en todos los hosts y se activa de uno en uno: <strong>editor del host → Escribir en el portapapeles</strong>. Por host, porque lo que concede es confianza en una máquina y no una comodidad: puede usarlo cualquier cosa capaz de escribir en el terminal, incluida una línea de un registro que estés siguiendo. Cuando ocurre, la aplicación lo dice, y el mensaje lleva un <em>Desactivar</em> para ese host. La dirección contraria — un servidor que <em>pide</em> que se le dé el portapapeles, algo que <code>OSC 52</code> también permite — no está implementada ni lo estará.</p>
+            <p><strong>La barra de título.</strong> Tres segundos después de que la sesión esté abierta, la barra superior se retira y el texto ocupa todo el alto de la pantalla. Un toque en cualquier punto la trae de vuelta otros tres segundos, y no se va mientras mantienes el dedo sobre ella, así que hay tiempo para llegar a sus botones. Si prefieres tenerla siempre a la vista, desactiva <em>Ocultar la barra de título automáticamente</em> en <strong>Ajustes &rarr; Terminal</strong>. En un televisor nunca se oculta: no habría nada que tocar para recuperarla.</p>
+
             <p><strong>Aplicaciones a pantalla completa.</strong> Los programas que ocupan toda la pantalla — tmux, vim, nano, less — no tienen historial propio, así que mientras están en ejecución la vista permanece en la pantalla activa en lugar de deslizarse hacia la salida de la shell que hay debajo.</p>
             <p>Para desplazarse dentro de ellos, la aplicación debe encargarse del desplazamiento. En tmux, añade <code>set -g mouse on</code> a <code>~/.tmux.conf</code>: al deslizar se recorre el historial del panel que hay bajo tu dedo. Lo mismo vale para cualquier programa que acepte entrada de ratón, como vim con <code>set mouse=a</code>. Con <code>screen</code>, comprueba que en <code>~/.screenrc</code> esté <code>altscreen on</code>: en muchos sistemas está desactivado por defecto y screen dibuja sobre el historial normal.</p>
         </div>
@@ -760,6 +773,8 @@ setopt APPEND_HISTORY SHARE_HISTORY</code></pre>
             <ul>
                 <li><strong>Colores del terminal</strong> — el clásico esquema <em>oscuro</em> (blanco sobre negro), un esquema <em>claro</em> (negro sobre blanco) más legible a plena luz, o <em>seguir el tema de la app</em>, que cambia automáticamente junto con el tema de la app. El cambio se aplica al instante, incluso a las sesiones ya abiertas.</li>
                 <li><strong>Mantener la pantalla encendida</strong> — evita que la pantalla se apague mientras un terminal está abierto. Útil al vigilar logs o comandos de larga duración. Desactivado por defecto.</li>
+                <li><strong>Ocultar la barra de título automáticamente</strong> &mdash; la barra que se retira, descrita arriba. Activado por defecto; al desactivarlo la barra queda siempre visible.</li>
+                <li><strong>Ocultar la barra de estado</strong> &mdash; en el terminal oculta también el reloj y las notificaciones del sistema, para un par de líneas más. Desliza desde el borde superior para verla un momento. Desactivado por defecto; solo en Android.</li>
                 <li><strong>Tamaño de letra predeterminado</strong> — el tamaño del texto con el que arrancan las nuevas sesiones; siempre puedes hacer zoom con dos dedos en cada sesión.</li>
                 <li><strong>Scrollback</strong>, <strong>desplazamiento invertido</strong> y <strong>sugerencias de comandos</strong> — controlan cuánto historial de salida se conserva, la dirección del desplazamiento y la barra de sugerencias descrita más arriba.</li>
                 <li><strong>Acción de doble toque</strong> — si quieres, un doble toque en el terminal envía <em>Tab</em> (autocompletado) o <em>Tab</em> dos veces (lista todos los candidatos). Desactivado de forma predeterminada. En iOS, mientras está desactivado, un doble toque selecciona una palabra.</li>
@@ -915,6 +930,64 @@ screen -r work</code></pre>
             </div>
         </div>
 
+        <div class="doc-section" id="mosh">
+
+            <h2>// MOSH (EXPERIMENTAL)</h2>
+            <p>Mosh es una segunda forma de transportar el terminal. En lugar de enviar la salida del servidor por la conexión SSH, mantiene el terminal <em>en el servidor</em> y envía al teléfono una imagen de cómo se ve la pantalla, por UDP. Como ya nada está atado a una conexión TCP, la sesión sobrevive a lo que normalmente la termina: un cambio de IP, el paso de Wi-Fi a datos móviles, un túnel, un teléfono que se quedó dormido en el bolsillo. Vuelves y la sesión simplemente está ahí.</p>
+            <p>Hay un límite que conviene conocer antes de confiar en esto: una sesión se queda en la familia de direcciones con la que nació. <code>mosh-server</code> escucha en la única dirección por la que llegó la conexión SSH, así que una sesión hecha por IPv6 no puede seguirte a una red sin IPv6, y lo mismo vale al contrario en una red móvil que solo tiene IPv6. El ajuste <strong>IPv4 / IPv6</strong> del editor de hosts está precisamente para esto: elige la familia que tus redes tienen en común y la sesión podrá pasar de una a otra.</p>
+            <p>SSHBorg no sustituye SSH por mosh. SSH sigue iniciando la sesión, arranca el servidor mosh y <strong>se queda abierto</strong>, que es lo que mantiene funcionando SFTP, el reenvío de puertos, el reenvío del agente y las sugerencias de comandos en el mismo host mientras el terminal viaja por UDP.</p>
+            <p>Esa mitad, eso sí, es SSH normal, así que no sobrevive a lo que sobrevive mosh: un cambio de red se lleva la conexión SSH, y el SFTP, un reenvío de puertos o las sugerencias de comandos en ese host dejan de funcionar hasta que lo vuelvas a abrir. El terminal sigue.</p>
+            <h3>Qué necesita el servidor</h3>
+            <ul>
+                <li><strong>mosh instalado</strong> — el programa <code>mosh-server</code> debe estar en el servidor. En casi todas las distribuciones el paquete se llama <code>mosh</code>.</li>
+                <li><strong>Una configuración regional UTF-8</strong> — mosh se niega a arrancar sin ella, porque tiene que interpretar él mismo el contenido del terminal.</li>
+                <li><strong>UDP entrante, puertos 60001–60999</strong> — el servidor debe ser alcanzable en ellos desde tu teléfono. Es el requisito que las redes de hoteles, campus y empresas suelen bloquear.</li>
+            </ul>
+            <h3>Cómo activarlo</h3>
+            <p>Abre el editor del host y activa <strong>Mosh</strong>: está con los interruptores de conexión, justo encima de sus tres ajustes. Es por host y está desactivado por defecto: en los hosts que dejes como están no cambia nada. Está marcado como experimental porque es nuevo, no porque esté sin terminar.</p>
+            <div class="callout callout-warn">
+                <div class="callout-label">// BATERÍA</div>
+                Una sesión mosh envía un paquete pequeño cada tres segundos aproximadamente mientras el servidor responde, y es eso lo que le permite notar al instante un cambio de red. Es más radio de la que usa una sesión SSH normal, y en un teléfono cuesta batería. Mientras no hay contacto esos paquetes se espacian por sí solos, así que un corte no cuesta lo que cuesta una conversación. Para los hosts donde no lo necesites, déjalo desactivado.
+            </div>
+            <h3>Cuánto sobrevive una sesión sin contacto</h3>
+            <p>Una sesión mosh no muere cuando el teléfono pierde la red: se queda donde está, en el servidor, y continúa cuando el teléfono vuelve. Cuánto espera lo decides tú, en <strong>Ajustes → Tiempo de espera de la sesión mosh</strong>: desde una hora, el valor por omisión, hasta un día.</p>
+            <p>La cifra es la del <strong>servidor</strong>: cuánto mantiene <code>mosh-server</code> la sesión, y el shell que hay dentro, después de dejar de oír este teléfono. La aplicación se rinde cinco minutos antes, porque esperar más que el servidor sería esperar una sesión que ya ha terminado.</p>
+            <p>El precio de una duración larga no es la batería sino el servidor: una sesión que olvidas mantiene en pie un <code>mosh-server</code> y su shell, con lo que estuviera ejecutándose dentro, todo ese tiempo. Una hora es la elección prudente; súbela si quieres cerrar el teléfono por la noche y encontrar la sesión por la mañana, sabiendo que eso es lo que aceptas.</p>
+            <p>Mientras falta el contacto, los paquetes de presencia se espacian por sí solos — de tres segundos a uno por minuto, cuanto más dura el silencio — así que una sesión que puede durar horas no cuesta horas de radio. En cuanto escribes algo vuelven a empezar: la vuelta no espera a la ralentización.</p>
+            <h3>Qué cambia en el terminal</h3>
+            <p><strong>El historial es parcial, y el motivo es mosh.</strong> Con SSH, todo lo que el servidor ha impreso pasa por tu teléfono, así que puede guardarse por completo. Con mosh solo viaja la pantalla, y una línea llega al historial únicamente cuando el otro extremo expresa el cambio como un <em>desplazamiento</em>, algo que sabe hacer hasta de una pantalla entera de una vez. Un comando a la vez es exactamente eso, y el historial se llena como cabría esperar. Más rápido que eso y lo que llega es la pantalla redibujada: el registro de una compilación, un <code>cat</code> de un archivo largo, un listado largo no dejan nada. Las líneas intermedias nunca llegaron al teléfono, así que ninguna aplicación puede ir a buscarlas. El gesto de desplazamiento no es el problema; simplemente hay menos por encima de la pantalla que con SSH.</p>
+            <p>Para un historial con el que contar sobre mosh, usa <strong>tmux</strong> en el servidor y desplázate en su modo de copia: guarda las líneas donde se imprimen.</p>
+            <p><strong>No se escribe más rápido.</strong> Mosh es famoso por su eco local instantáneo, que SSHBorg todavía no hace: una tecla sigue yendo al servidor y volviendo. Medido en un teléfono en la misma red, escribir con mosh es más o menos igual de rápido que con SSH. Lo que se gana es que la sesión no muere.</p>
+            <h3>Mosh a través de un bastión</h3>
+            <p>Mosh no se puede encapsular. Un salto es un canal dentro de una conexión SSH, y mosh no tiene canales: lleva la pantalla de un terminal por UDP y nada más. Un host al que solo se llega a través de un bastión, por tanto, no se puede alcanzar por mosh — y no solo aquí: tampoco puede el cliente original de mosh, porque el UDP tiene que viajar directamente entre el teléfono y el destino, mientras un bastión reenvía TCP.</p>
+            <p>Así que SSHBorg da la vuelta al planteamiento, que es lo que recomienda la propia documentación de mosh: <strong>mosh hasta el bastión</strong> y, desde ahí, un único comando <code>ssh</code> hacia dentro. El terminal vive entonces en una máquina cuya red no cambia nunca, y tu paso del Wi-Fi a los datos solo toca el tramo que mosh protege.</p>
+            <p>Hacen falta dos fichas de host y ningún ajuste nuevo:</p>
+            <ol class="steps">
+                <li>En la <strong>ficha del bastión</strong>, activa Mosh.</li>
+                <li>En la <strong>ficha del destino</strong>, elige ese bastión como primer salto de la cadena, igual que en cualquier cadena.</li>
+            </ol>
+            <p>El interruptor del bastión es toda la decisión. El Mosh del destino queda desactivado y no disponible — un host con cadena no puede tener mosh propio — y la sección de hosts de salto dice qué va a ocurrir en su lugar. Al conectar, el terminal llega al bastión por mosh y SSHBorg escribe dentro la línea <code>ssh</code>: ves el comando en pantalla, como si lo hubieras escrito tú.</p>
+            <p>Todo lo demás se deriva de que el salto hacia dentro lo ejecuta el bastión y no el teléfono:</p>
+            <ul>
+                <li><strong>Los ajustes de mosh que cuentan son los del bastión</strong>: su familia de direcciones, sus puertos UDP, su comando <code>mosh-server</code>. Los del destino no se leen nunca, porque allí no se arranca ningún servidor mosh.</li>
+                <li><strong>Las contraseñas se piden en el terminal.</strong> Al ssh del bastión no se le puede pasar una contraseña que guarda SSHBorg, así que la pide él y tú respondes en pantalla. También significa que un salto más allá del bastión no necesita nada guardado: el selector muestra con qué entra cada host, y un salto sin nada guardado se puede elegir igualmente. La contraseña del propio bastión sí se usa con normalidad: ese salto lo marca el teléfono.</li>
+                <li><strong>La clave de host del destino la comprueba el bastión</strong>, contra su <code>known_hosts</code> y no contra la que SSHBorg había fijado. La primera vez su pregunta aparece en el terminal y respondes ahí.</li>
+                <li><strong>El SFTP no cambia.</strong> La pestaña de archivos abre su propia sesión SSH por toda la cadena, exactamente como antes, porque esa sí se puede encapsular.</li>
+                <li><strong>La redirección de puertos sale del bastión.</strong> Una regla que nombra una máquina la alcanza como siempre; una regla que dice <code>localhost</code> ahora significa el bastión, no el host que hay detrás.</li>
+            </ul>
+            <p>Si mosh no puede arrancar en el bastión aparece la elección de siempre — seguir por SSH o salir — y al seguir la cadena se recorre igual, solo sin la protección de mosh.</p>
+            <div class="callout callout-info">
+                <div class="callout-label">// CONSEJO</div>
+                ¿Quieres el mismo bastión de las dos maneras? Duplica su ficha y deja Mosh desactivado en la copia: una cadena que empieza en la copia se encapsula como siempre, y una que empieza en el original se recorre desde él por mosh.
+            </div>
+            <h3>Cuando no puede arrancar</h3>
+            <p>SSHBorg nunca recurre a SSH en silencio. Si el servidor mosh no puede arrancar, o si por UDP no vuelve nada, te dice cuál de las dos cosas ha pasado y ofrece dos opciones: continuar con SSH — el inicio de sesión ya está hecho, así que no cuesta nada — o salir. Tres de las cuatro causas posibles están en el servidor, y el mensaje nombra la que tienes.</p>
+            <div class="callout callout-info">
+                <div class="callout-label">// CONSEJO</div>
+                Mosh no sustituye a tmux. Mantiene viva una sesión a través de los cambios de red; tmux mantiene vivo tu <em>trabajo</em> a través de todo lo demás, incluido el cierre de la aplicación o el reinicio del teléfono. Juntos son la disposición más sólida: mosh para llegar al servidor, y dentro de tmux todo lo que sea largo.
+            </div>
+        </div>
+
         <div class="doc-section" id="jump-hosts">
 
             <h2>// JUMP HOSTS</h2>
@@ -1021,7 +1094,7 @@ Host target
             <p>SSHBorg puede exportar e importar configuraciones de hosts y ajustes de la app como archivo JSON. Esto permite transferir la lista de servidores a otro dispositivo o conservar una copia de seguridad portátil de tu configuración.</p>
             <div class="callout callout-warn">
                 <div class="callout-label">// IMPORTANTE</div>
-                La copia de seguridad incluye las configuraciones de los hosts y los ajustes de la app (terminal, apariencia, comportamiento). <strong>Las contraseñas y las claves SSH nunca se exportan</strong> — el material de la clave debe configurarse de nuevo en un dispositivo nuevo. No obstante, la copia registra el <em>nombre</em> de la clave que usa cada host: si vuelves a crear una clave con el mismo nombre antes de importar, sus hosts se vuelven a vincular automáticamente.
+                La copia de seguridad incluye las configuraciones de los hosts y los ajustes de la app (terminal, apariencia, comportamiento). <strong>Las contraseñas y las claves SSH nunca se exportan</strong> — el material de la clave debe configurarse de nuevo en un dispositivo nuevo. No obstante, la copia registra el <em>nombre</em> de la clave que usa cada host: si vuelves a crear una clave con el mismo nombre antes de importar, sus hosts se vuelven a vincular automáticamente. El bloqueo de la aplicación tampoco viaja: el PIN o la frase de contraseña y el ajuste biométrico se configuran de nuevo en el dispositivo nuevo.
             </div>
             <h3>Exportar</h3>
             <p>Ve a <strong>Ajustes → Copia de seguridad → Exportar copia</strong>. Elige dónde guardar el archivo usando el selector de archivos del sistema. El archivo se llama <code>sshborg_backup.json</code> (<code>sshborg-backup-</code><em>fecha</em><code>.json</code> en iOS) por defecto.</p>
@@ -1038,7 +1111,7 @@ Host target
             <h3>Formato JSON</h3>
             <p>El archivo exportado es un objeto JSON estándar. También puedes crearlo manualmente para importar en bloque una lista de servidores desde otra fuente.</p>
             <pre><code>{
-  "version": 7,
+  "version": 11,
   "exported_at": "2026-05-14T10:00:00Z",
   "groups": [
     { "name": "Producción", "color": -1754827, "position": 0 }
@@ -1058,6 +1131,11 @@ Host target
       "sftpStartDir":    null,
       "sftpShowHidden":  false,
       "allowLegacyCiphers": false,
+      "mosh":            false,
+      "moshFamily":      "auto",
+      "moshPorts":       null,
+      "moshCommand":     null,
+      "clipboardWrite":  false,
       "position":        0,
       "lastConnected":   1757404800000,
       "connectCount":    12,
@@ -1083,11 +1161,16 @@ Host target
                 <li><code>agentForwarding</code> — <code>true</code> para habilitar el reenvío del agente SSH. Por defecto: <code>false</code>.</li>
                 <li><code>jumpMode</code> — <code>"simple"</code> (usa el texto de <code>jumpHosts</code>) o <code>"host_list"</code> (usa IDs internos de SSHBorg). Usa <code>"simple"</code> al crear el archivo manualmente.</li>
                 <li><code>jumpHosts</code> — jump hosts separados por comas en formato <code>[usuario@]host[:puerto]</code>. Solo se usa cuando <code>jumpMode</code> es <code>"simple"</code>.</li>
-                <li><code>portForwardings</code> — reglas de reenvío de puerto local separadas por saltos de línea en sintaxis SSH <code>-L</code>, p. ej. <code>"8080:localhost:8080"</code>.</li>
+                <li><code>portForwardings</code> — reglas de reenvío separadas por saltos de línea en sintaxis SSH, <code>-L</code> (por defecto) o <code>-R</code>, p. ej. <code>"8080:localhost:8080\n-R 9000:localhost:3000"</code>.</li>
                 <li><code>sftpStartMode</code> — directorio de inicio SFTP: <code>"last"</code> (recordar el último visitado), <code>"fixed"</code> (usar siempre <code>sftpStartDir</code>), <code>"home"</code> (directorio principal del servidor). Por defecto: <code>"last"</code>.</li>
                 <li><code>sftpStartDir</code> — ruta a usar cuando <code>sftpStartMode</code> es <code>"fixed"</code>.</li>
                 <li><code>sftpShowHidden</code> — <code>true</code> para mostrar los archivos ocultos (dotfiles, nombres que empiezan por ".") en el explorador SFTP de este host. Predeterminado <code>false</code>.</li>
                 <li><code>allowLegacyCiphers</code> — <code>true</code> para habilitar los algoritmos heredados descritos más arriba. Por defecto <code>false</code>.</li>
+                <li><code>mosh</code> — <code>true</code> para llevar el terminal de este host por mosh. Necesita <code>mosh-server</code> en el servidor. Predeterminado: <code>false</code>.</li>
+                <li><code>moshFamily</code> — sobre qué familia de direcciones se hace la sesión: <code>"auto"</code>, <code>"ipv4"</code> o <code>"ipv6"</code>. Una sesión se queda en la familia en la que nació, así que es este campo el que le permite seguirte entre redes. Predeterminado: <code>"auto"</code>.</li>
+                <li><code>moshPorts</code> — los puertos UDP entre los que <code>mosh-server</code> puede elegir, como <code>60001-60999</code> o un puerto único. Si se omite, mosh usa su propio rango de mil.</li>
+                <li><code>moshCommand</code> — qué ejecutar en el servidor cuando <code>mosh-server</code> no es lo que una shell no interactiva encuentra en su PATH.</li>
+                <li><code>clipboardWrite</code> — <code>true</code> para permitir que los programas de este host pongan texto en el portapapeles del dispositivo, con <code>OSC 52</code>. Desactivado en todo host que no lo diga, incluidos los de una copia escrita antes de que este campo existiera: concede algo a una máquina, así que un silencio solo puede significar no.</li>
                 <li><code>keyLabel</code> — nombre de la clave SSH que usa este host. Al importar, si existe una clave con este nombre se vincula al host; de lo contrario, el campo se ignora. La clave en sí nunca se incluye en la copia.</li>
                 <li><code>group</code> — nombre del grupo al que pertenece el host. Los grupos se listan en el array <code>groups</code> del nivel superior, con <code>name</code> y <code>color</code> (ARGB como entero de 32 bits con signo). Si un host hace referencia a un grupo que no está en el array, se crea automáticamente con un color por defecto — al escribir el archivo a mano puedes omitir el array.</li>
                 <li><code>color</code> — color opcional del host (ARGB como entero de 32 bits con signo). Prevalece sobre el color del grupo.</li>
@@ -1108,14 +1191,14 @@ Host target
             <h3>Navegar con el mando</h3>
             <ul>
                 <li><strong>Flechas del D-pad</strong> — mueven el foco entre filas y controles.</li>
-                <li><strong>OK (centro)</strong> — la acción principal: conectar a un host, abrir una carpeta, descargar un archivo, expandir un grupo.</li>
+                <li><strong>OK (centro)</strong> — la acción principal: conectar a un host, abrir una carpeta, descargar un archivo, expandir un grupo. En el terminal abre el teclado en pantalla.</li>
                 <li><strong>Atrás</strong> — subir un nivel o salir de la pantalla.</li>
             </ul>
             <h3>Abrir el menú de una fila</h3>
             <p>Para renombrar, eliminar, editar, duplicar o descargar desde una fila, abre su menú: pulsa la <strong>tecla Menú (opciones)</strong> del mando sobre la fila enfocada, o <strong>mantén pulsado OK</strong> (pulsación larga). OK por sí solo ejecuta la acción principal, no el menú.</p>
             <h3>Escribir: usa un teclado físico</h3>
             <p>Se recomienda encarecidamente un <strong>teclado físico — USB o Bluetooth</strong> (Android TV admite ambos), y es prácticamente imprescindible para el terminal. Con él, los campos de texto y la shell funcionan con normalidad.</p>
-            <p>Sin él, el teclado en pantalla sirve para entradas cortas: enfoca un campo, pulsa OK para abrirlo, escribe y pulsa <strong>OK / Ir</strong> en el teclado para confirmar — en la solicitud de contraseña esto conecta directamente. Escribir comandos de shell con el teclado en pantalla, sin embargo, es poco práctico.</p>
+            <p>Sin él, el teclado en pantalla sirve para entradas cortas: enfoca un campo, pulsa OK para abrirlo, escribe y pulsa <strong>OK / Ir</strong> en el teclado para confirmar — en la solicitud de contraseña esto conecta directamente. Escribir comandos de shell con el teclado en pantalla, sin embargo, es poco práctico. En el terminal ese teclado se abre con OK y se cierra con Atrás.</p>
             <h3>Bloquear la app en un TV</h3>
             <p>Un TV normalmente no tiene lector de huellas ni bloqueo de pantalla, así que protege la app con el bloqueo integrado por <strong>PIN o frase de contraseña</strong> (Ajustes → Seguridad) — funciona por completo con el mando o un teclado. Consulta <a href="#security">Seguridad de la app</a>.</p>
         </div>

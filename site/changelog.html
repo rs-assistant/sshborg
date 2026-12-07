@@ -27,13 +27,15 @@
     <meta property="og:url"         content="https://sshborg.com/changelog.html">
     <meta property="og:title"       content="SSHBorg – Changelog (Android)">
     <meta property="og:description" content="Release history of SSHBorg for Android: what changed in every version.">
-    <meta property="og:image"       content="https://sshborg.com/logo.png">
+    <meta property="og:image"       content="https://sshborg.com/og-image.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="627">
     <meta property="og:locale"      content="en_US">
     <!-- Twitter Card -->
-    <meta name="twitter:card"        content="summary">
+    <meta name="twitter:card"        content="summary_large_image">
     <meta name="twitter:title"       content="SSHBorg – Changelog (Android)">
     <meta name="twitter:description" content="Release history of SSHBorg for Android: what changed in every version.">
-    <meta name="twitter:image"       content="https://sshborg.com/logo.png">
+    <meta name="twitter:image"       content="https://sshborg.com/og-image.jpg">
     <!-- JSON-LD -->
     <script type="application/ld+json">
     {
@@ -563,6 +565,55 @@
         <a class="tab" href="changelog-ios.html">iOS</a>
     </div>
 
+        <article class="release">
+            <h2>1.23.0<span class="release-date">2026-11-28</span></h2>
+            <ul>
+                <li>Added OSC 52 support, switched on per host in the host settings.</li>
+                <li>Better terminal history in mosh sessions, as far as mosh allows.</li>
+                <li>In the SFTP browser, tap a folder in the path to jump there, or write the path by hand.</li>
+                <li>Port forwarding now does -R as well, and a tunnel that cannot open no longer takes the connection with it.</li>
+                <li>The same fixed-width font everywhere, instead of the one each phone picks.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.22.0<span class="release-date">2026-11-11</span></h2>
+            <ul>
+                <li>The host list now shows when you last connected to each host.</li>
+                <li>A mosh session can outlive a lost network for as long as you choose, up to a day, and costs less battery while out of contact.</li>
+                <li>The backup now carries three terminal and SFTP settings it had been missing.</li>
+                <li>The keyboard no longer stays up over the PIN lock screen.</li>
+                <li>Updated third-party libraries, including hardening of the SSH and file-transfer layer.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.21.0<span class="release-date">2026-10-31</span></h2>
+            <ul>
+                <li>Added support for mosh: connections persist across network changes.</li>
+                <li>Editing a host no longer clears the statistics used to order the list.</li>
+                <li>Setting or checking the app lock PIN no longer freezes the app on slower devices.</li>
+                <li>A server whose host key has changed now says so plainly, and accepting the new key replaces the old one.</li>
+                <li>Hardening of the terminal and file handling.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.20.0<span class="release-date">2026-10-18</span></h2>
+            <ul>
+                <li>Support has been extended to include Android 9.</li>
+                <li>The message a server shows before login now appears above the password request, so you can read it before typing.</li>
+                <li>The keyboard no longer comes up by itself: each session keeps it as you left it, up or away, and it never appears over the lock screen.</li>
+                <li>Generated ed25519 keys are written exactly as ssh-keygen writes them.</li>
+                <li>On a television, the OK key opens the keyboard in the terminal.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.19.1<span class="release-date">2026-10-08</span></h2>
+            <ul>
+                <li>In landscape the terminal no longer runs under the navigation bar, and nothing is clipped at rounded screen edges.</li>
+                <li>The copy buttons follow the selection instead of sitting under the status bar or the front camera.</li>
+                <li>A short login is readable at once: the session's first lines start below the retracting title bar.</li>
+                <li>A download no longer clashes with a file of the same name in another folder, and overwriting replaces the right one.</li>
+            </ul>
+        </article>
         <article class="release">
             <h2>1.19.0<span class="release-date">2026-10-02</span></h2>
             <ul>

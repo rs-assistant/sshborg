@@ -1,9 +1,12 @@
 package com.sshborg.ui.sftp
 
+import android.Manifest
+import android.content.pm.PackageManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -32,7 +35,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import kotlinx.coroutines.launch
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -51,6 +53,10 @@ import com.sshborg.ui.editor.EditorUnsupportedDialog
 import com.sshborg.data.ssh.SftpEntry
 import com.sshborg.service.BackgroundTransfer
 import com.sshborg.ui.common.ProblemContent
+import com.sshborg.ui.common.ServerBanner
+import com.sshborg.ui.common.ErrorReport
+import com.sshborg.ui.common.ErrorReportDialog
+import com.sshborg.ui.common.ForwardNotice
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -73,11 +79,30 @@ fun SftpScreen(
 
     var selectionMode by remember { mutableStateOf(false) }
     var selectedEntries by remember { mutableStateOf(setOf<SftpEntry>()) }
+    /** Whether the path bar is a field right now. See [SftpPathBar]. */
+    var editingPath by remember { mutableStateOf(false) }
+    val hostLabel by vm.hostLabel.collectAsState()
 
     LaunchedEffect(sessionId) {
         vm.attach(sessionId)
         if (vm.state.value == SftpViewModel.State.Connecting) {
             vm.connect()
+        }
+    }
+
+    // Android 9 and below have no Downloads collection: a download is a filesystem write into the
+    // public folder, and that needs the user's permission. Asked for on the way in rather than at
+    // the moment of a download, so the question does not land on top of a conflict dialog — and
+    // asked for only where it means anything, since from Android 10 the media store wants nothing.
+    val askForStorage = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* a refusal is reported by the download that fails, not by a second dialog */ }
+    LaunchedEffect(Unit) {
+        if (DownloadStore.needsStoragePermission &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) !=
+                PackageManager.PERMISSION_GRANTED
+        ) {
+            askForStorage.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }
     }
 
@@ -95,6 +120,7 @@ fun SftpScreen(
 
     // Clear selection when navigating to a different directory
     LaunchedEffect(currentPath) {
+        editingPath = false
         if (selectionMode) {
             selectionMode = false
             selectedEntries = emptySet()
@@ -147,6 +173,7 @@ fun SftpScreen(
     // Hardware back: exit selection mode first; then navigate up; at root, disconnect and go back
     BackHandler {
         when {
+            editingPath -> editingPath = false
             selectionMode -> { selectionMode = false; selectedEntries = emptySet() }
             !vm.navigateUp() -> { vm.disconnect(); onBack() }
         }
@@ -184,87 +211,99 @@ fun SftpScreen(
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            TopAppBar(
-                title = {
-                    if (selectionMode) {
-                        Text(stringResource(R.string.sftp_n_selected, selectedEntries.size))
-                    } else {
-                        Text(
-                            currentPath.ifEmpty { "SFTP" },
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            fontFamily = FontFamily.Monospace,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                },
-                navigationIcon = {
-                    IconButton(onClick = {
-                        if (selectionMode) { selectionMode = false; selectedEntries = emptySet() }
-                        else onBack()
-                    }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.sftp_back_cd))
-                    }
-                },
-                actions = {
-                    if (isListing) {
+            Column {
+                TopAppBar(
+                    title = {
                         if (selectionMode) {
-                            IconButton(
-                                onClick = {
-                                    vm.downloadEntries(selectedEntries.toList(), currentPath)
-                                    selectionMode = false
-                                    selectedEntries = emptySet()
-                                },
-                                enabled = selectedEntries.isNotEmpty(),
-                            ) {
-                                Icon(Icons.Default.Download, stringResource(R.string.sftp_download_selected_cd))
-                            }
-                            IconButton(
-                                onClick = {
-                                    vm.cutEntries(selectedEntries.toList(), currentPath)
-                                    selectionMode = false
-                                    selectedEntries = emptySet()
-                                },
-                                enabled = selectedEntries.isNotEmpty(),
-                            ) {
-                                Icon(Icons.Default.ContentCut, stringResource(R.string.sftp_cut_cd))
-                            }
-                            IconButton(
-                                onClick = { pendingBulkDelete = selectedEntries.toList() },
-                                enabled = selectedEntries.isNotEmpty(),
-                            ) {
-                                Icon(
-                                    Icons.Default.Delete,
-                                    stringResource(R.string.sftp_delete_selected_cd),
-                                    tint = if (selectedEntries.isNotEmpty()) MaterialTheme.colorScheme.error
-                                           else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                                )
-                            }
+                            Text(stringResource(R.string.sftp_n_selected, selectedEntries.size))
                         } else {
-                            IconButton(onClick = { vm.toggleHidden() }) {
-                                HiddenFilesEye(
-                                    active = showHidden,
-                                    contentDesc = stringResource(
-                                        if (showHidden) R.string.sftp_hide_hidden_cd
-                                        else R.string.sftp_show_hidden_cd
-                                    ),
-                                )
-                            }
-                            IconButton(onClick = { selectionMode = true }) {
-                                Icon(Icons.Default.CheckBox, stringResource(R.string.sftp_select_items_cd))
-                            }
-                            IconButton(onClick = { vm.refreshListing() }) {
-                                Icon(Icons.Default.Refresh, stringResource(R.string.sftp_refresh_cd))
+                            Text(
+                                hostLabel.ifEmpty { "SFTP" },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    },
+                    navigationIcon = {
+                        IconButton(onClick = {
+                            if (selectionMode) { selectionMode = false; selectedEntries = emptySet() }
+                            else onBack()
+                        }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.sftp_back_cd))
+                        }
+                    },
+                    actions = {
+                        if (isListing) {
+                            if (selectionMode) {
+                                IconButton(
+                                    onClick = {
+                                        vm.downloadEntries(selectedEntries.toList(), currentPath)
+                                        selectionMode = false
+                                        selectedEntries = emptySet()
+                                    },
+                                    enabled = selectedEntries.isNotEmpty(),
+                                ) {
+                                    Icon(Icons.Default.Download, stringResource(R.string.sftp_download_selected_cd))
+                                }
+                                IconButton(
+                                    onClick = {
+                                        vm.cutEntries(selectedEntries.toList(), currentPath)
+                                        selectionMode = false
+                                        selectedEntries = emptySet()
+                                    },
+                                    enabled = selectedEntries.isNotEmpty(),
+                                ) {
+                                    Icon(Icons.Default.ContentCut, stringResource(R.string.sftp_cut_cd))
+                                }
+                                IconButton(
+                                    onClick = { pendingBulkDelete = selectedEntries.toList() },
+                                    enabled = selectedEntries.isNotEmpty(),
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        stringResource(R.string.sftp_delete_selected_cd),
+                                        tint = if (selectedEntries.isNotEmpty()) MaterialTheme.colorScheme.error
+                                               else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                                    )
+                                }
+                            } else {
+                                IconButton(onClick = { vm.toggleHidden() }) {
+                                    HiddenFilesEye(
+                                        active = showHidden,
+                                        contentDesc = stringResource(
+                                            if (showHidden) R.string.sftp_hide_hidden_cd
+                                            else R.string.sftp_show_hidden_cd
+                                        ),
+                                    )
+                                }
+                                IconButton(onClick = { selectionMode = true }) {
+                                    Icon(Icons.Default.CheckBox, stringResource(R.string.sftp_select_items_cd))
+                                }
+                                IconButton(onClick = { vm.refreshListing() }) {
+                                    Icon(Icons.Default.Refresh, stringResource(R.string.sftp_refresh_cd))
+                                }
                             }
                         }
-                    }
-                    if (!selectionMode) {
-                        IconButton(onClick = { vm.disconnect(); onBack() }) {
-                            Icon(Icons.Default.Close, stringResource(R.string.sftp_disconnect_cd))
+                        if (!selectionMode) {
+                            IconButton(onClick = { vm.disconnect(); onBack() }) {
+                                Icon(Icons.Default.Close, stringResource(R.string.sftp_disconnect_cd))
+                            }
                         }
-                    }
-                },
-            )
+                    },
+                )
+                // Not in selection mode: there the toolbar says how many are picked and a tap on a
+                // crumb would be a navigation in the middle of choosing files.
+                if (isListing && !selectionMode) {
+                    SftpPathBar(
+                        path         = currentPath.ifEmpty { "/" },
+                        editing      = editingPath,
+                        onEdit       = { editingPath = true },
+                        onCancelEdit = { editingPath = false },
+                        onGo         = { typed -> editingPath = false; vm.navigateToTyped(typed) },
+                        onJump       = { target -> vm.navigateTo(target) },
+                    )
+                }
+            }
         },
         floatingActionButton = {
             if (isListing && !selectionMode) {
@@ -307,6 +346,7 @@ fun SftpScreen(
                     HostKeyDialog(
                         hostname    = s.hostname,
                         fingerprint = s.fingerprint,
+                        changed     = s.changed,
                         onAccept    = vm::acceptHostKey,
                         onReject    = { vm.rejectHostKey(); onBack() },
                     )
@@ -316,6 +356,7 @@ fun SftpScreen(
                     PasswordDialog(
                         hostname      = s.hostname,
                         wrongPassword = s.wrongPassword,
+                        banner        = s.banner,
                         onSubmit      = vm::submitPassword,
                         onCancel      = { vm.submitPassword(""); onBack() },
                     )
@@ -524,6 +565,14 @@ fun SftpScreen(
     }
 
     vm.report.collectAsState().value?.let { ErrorReportDialog(it, onDismiss = vm::dismissReport) }
+
+    // A forwarding rule that did not open. The file browser opens the host's rules too, so it is
+    // as likely as the terminal to be the screen that has to say so.
+    ForwardNotice(
+        outcomes = vm.forwards.collectAsState().value,
+        snackbarHostState = snackbarHostState,
+        onShown = vm::forwardsReported,
+    )
 
     when (val e = editor) {
         is EditorState.Unsupported -> EditorUnsupportedDialog(
@@ -1478,15 +1527,30 @@ private fun BatchConflictDialog(
 
 @Composable
 private fun HostKeyDialog(
-    hostname: String, fingerprint: String,
+    hostname: String, fingerprint: String, changed: Boolean,
     onAccept: () -> Unit, onReject: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onReject,
-        title = { Text(stringResource(R.string.hostkey_title)) },
-        text  = { Text(stringResource(R.string.hostkey_sftp_body, hostname, fingerprint)) },
+        // The same two questions as in the terminal, told apart the same way.
+        title = { Text(stringResource(if (changed) R.string.hostkey_changed_title else R.string.hostkey_title)) },
+        text  = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (changed) {
+                    Text(
+                        stringResource(R.string.hostkey_changed_warning),
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    )
+                    Text(stringResource(R.string.hostkey_changed_explain), style = MaterialTheme.typography.bodySmall)
+                }
+                Text(stringResource(R.string.hostkey_sftp_body, hostname, fingerprint))
+            }
+        },
         confirmButton = {
-            OutlinedButton(onClick = onAccept) { Text(stringResource(R.string.action_trust)) }
+            OutlinedButton(onClick = onAccept) {
+                Text(stringResource(if (changed) R.string.hostkey_changed_accept else R.string.action_trust))
+            }
         },
         dismissButton = {
             OutlinedButton(
@@ -1502,6 +1566,7 @@ private fun HostKeyDialog(
 private fun PasswordDialog(
     hostname: String,
     wrongPassword: Boolean = false,
+    banner: String? = null,
     onSubmit: (String) -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -1512,6 +1577,8 @@ private fun PasswordDialog(
         title = { Text(stringResource(R.string.password_dialog_title, hostname)) },
         text  = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Above the field, because a banner is read before typing or not at all.
+                if (!banner.isNullOrBlank()) ServerBanner(banner)
                 if (wrongPassword) {
                     Text(
                         stringResource(R.string.password_auth_failed),

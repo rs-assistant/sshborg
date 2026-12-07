@@ -6,6 +6,7 @@ import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -30,10 +31,12 @@ internal object AuthenticatedCipherPrompt {
                 BiometricManager.BIOMETRIC_SUCCESS) return@withContext null
 
             suspendCancellableCoroutine { continuation ->
-                val observer = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
-                        activity.lifecycle.removeObserver(this)
-                        if (continuation.isActive) continuation.resume(null)
+                val observer = object : LifecycleEventObserver {
+                    override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+                        if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
+                            source.lifecycle.removeObserver(this)
+                            if (continuation.isActive) continuation.resume(null)
+                        }
                     }
                 }
                 activity.lifecycle.addObserver(observer)

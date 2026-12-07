@@ -27,13 +27,15 @@
     <meta property="og:url"         content="https://sshborg.com/pt/changelog.html">
     <meta property="og:title"       content="SSHBorg – Histórico de versões (Android)">
     <meta property="og:description" content="Histórico de versões do SSHBorg para Android: o que mudou em cada versão.">
-    <meta property="og:image"       content="https://sshborg.com/logo.png">
+    <meta property="og:image"       content="https://sshborg.com/og-image.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="627">
     <meta property="og:locale"      content="pt_PT">
     <!-- Twitter Card -->
-    <meta name="twitter:card"        content="summary">
+    <meta name="twitter:card"        content="summary_large_image">
     <meta name="twitter:title"       content="SSHBorg – Histórico de versões (Android)">
     <meta name="twitter:description" content="Histórico de versões do SSHBorg para Android: o que mudou em cada versão.">
-    <meta name="twitter:image"       content="https://sshborg.com/logo.png">
+    <meta name="twitter:image"       content="https://sshborg.com/og-image.jpg">
     <!-- JSON-LD -->
     <script type="application/ld+json">
     {
@@ -563,6 +565,55 @@
         <a class="tab" href="changelog-ios.html">iOS</a>
     </div>
 
+        <article class="release">
+            <h2>1.23.0<span class="release-date">2026-11-28</span></h2>
+            <ul>
+                <li>Adicionado suporte de OSC 52, a ativar nas definições do host.</li>
+                <li>Melhor histórico do terminal em sessões mosh, até onde o mosh permite.</li>
+                <li>No navegador SFTP, toque numa pasta do caminho para ir lá, ou escreva o caminho à mão.</li>
+                <li>O reencaminhamento de portas agora também faz -R, e um túnel que não abre já não leva a ligação com ele.</li>
+                <li>A mesma letra de largura fixa em todo o lado, não a que cada telemóvel escolhe.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.22.0<span class="release-date">2026-11-11</span></h2>
+            <ul>
+                <li>A lista de hosts mostra agora quando se ligou pela última vez a cada um.</li>
+                <li>Uma sessão mosh sobrevive à perda de rede o tempo que escolher, até um dia, e consome menos bateria enquanto não há contacto.</li>
+                <li>A cópia de segurança inclui agora três definições de terminal e SFTP que lhe faltavam.</li>
+                <li>O teclado já não fica aberto sobre o ecrã de bloqueio com PIN.</li>
+                <li>Atualizadas as bibliotecas de terceiros, com reforço da camada SSH e de transferência de ficheiros.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.21.0<span class="release-date">2026-10-31</span></h2>
+            <ul>
+                <li>Adicionado o suporte para mosh: as ligações persistem ao mudar de rede.</li>
+                <li>Editar um host já não apaga as estatísticas usadas para ordenar a lista.</li>
+                <li>Definir ou verificar o PIN de bloqueio já não congela a aplicação em dispositivos lentos.</li>
+                <li>Um servidor cuja chave de host mudou passa a dizê-lo claramente, e aceitar a nova substitui a que estava guardada.</li>
+                <li>Reforço do terminal e do manuseamento de ficheiros.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.20.0<span class="release-date">2026-10-18</span></h2>
+            <ul>
+                <li>O suporte foi ampliado para incluir o Android 9.</li>
+                <li>A mensagem que um servidor mostra antes do início de sessão aparece agora acima do pedido de palavra-passe, para a poder ler antes de escrever.</li>
+                <li>O teclado já não se abre sozinho: cada sessão mantém-no como o deixou, aberto ou fechado, e já não aparece sobre o ecrã de bloqueio.</li>
+                <li>As chaves ed25519 geradas são escritas exatamente como o ssh-keygen as escreve.</li>
+                <li>Na televisão, a tecla OK abre o teclado no terminal.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.19.1<span class="release-date">2026-10-08</span></h2>
+            <ul>
+                <li>Na horizontal o terminal já não passa por baixo da barra de navegação, e nas bordas arredondadas não se perde nada.</li>
+                <li>Os botões de copiar seguem a seleção em vez de ficarem sob a barra de estado ou a câmara frontal.</li>
+                <li>Um início de sessão curto lê-se de imediato: as primeiras linhas começam abaixo da barra de título.</li>
+                <li>Uma transferência já não entra em conflito com um ficheiro com o mesmo nome noutra pasta, e substituir troca o certo.</li>
+            </ul>
+        </article>
         <article class="release">
             <h2>1.19.0<span class="release-date">2026-10-02</span></h2>
             <ul>

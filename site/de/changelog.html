@@ -27,13 +27,15 @@
     <meta property="og:url"         content="https://sshborg.com/de/changelog.html">
     <meta property="og:title"       content="SSHBorg – Änderungsverlauf (Android)">
     <meta property="og:description" content="Versionsverlauf von SSHBorg für Android: was sich in jeder Version geändert hat.">
-    <meta property="og:image"       content="https://sshborg.com/logo.png">
+    <meta property="og:image"       content="https://sshborg.com/og-image.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="627">
     <meta property="og:locale"      content="de_DE">
     <!-- Twitter Card -->
-    <meta name="twitter:card"        content="summary">
+    <meta name="twitter:card"        content="summary_large_image">
     <meta name="twitter:title"       content="SSHBorg – Änderungsverlauf (Android)">
     <meta name="twitter:description" content="Versionsverlauf von SSHBorg für Android: was sich in jeder Version geändert hat.">
-    <meta name="twitter:image"       content="https://sshborg.com/logo.png">
+    <meta name="twitter:image"       content="https://sshborg.com/og-image.jpg">
     <!-- JSON-LD -->
     <script type="application/ld+json">
     {
@@ -563,6 +565,55 @@
         <a class="tab" href="changelog-ios.html">iOS</a>
     </div>
 
+        <article class="release">
+            <h2>1.23.0<span class="release-date">2026-11-28</span></h2>
+            <ul>
+                <li>OSC 52 wird unterstützt, pro Host in den Host-Einstellungen einschaltbar.</li>
+                <li>Besserer Terminalverlauf in mosh-Sitzungen, soweit mosh es zulässt.</li>
+                <li>Im SFTP-Browser auf einen Ordner im Pfad tippen, um dorthin zu springen, oder den Pfad selbst schreiben.</li>
+                <li>Portweiterleitung kann jetzt auch -R, und ein Tunnel, der nicht öffnet, reißt die Verbindung nicht mehr mit.</li>
+                <li>Überall dieselbe dicktengleiche Schrift statt der des jeweiligen Telefons.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.22.0<span class="release-date">2026-11-11</span></h2>
+            <ul>
+                <li>Die Hostliste zeigt jetzt, wann Sie sich zuletzt mit jedem Host verbunden haben.</li>
+                <li>Eine mosh-Sitzung übersteht den Verlust des Netzes so lange, wie Sie wählen, bis zu einem Tag, und verbraucht ohne Kontakt weniger Akku.</li>
+                <li>Das Backup enthält jetzt drei Terminal- und SFTP-Einstellungen, die ihm fehlten.</li>
+                <li>Die Tastatur bleibt nicht mehr über dem PIN-Sperrbildschirm stehen.</li>
+                <li>Bibliotheken von Drittanbietern aktualisiert, mit Härtung der SSH- und Dateiübertragung.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.21.0<span class="release-date">2026-10-31</span></h2>
+            <ul>
+                <li>Unterstützung für mosh hinzugefügt: Verbindungen bleiben bei einem Netzwechsel bestehen.</li>
+                <li>Das Bearbeiten eines Hosts löscht nicht mehr die Statistiken für die Sortierung der Liste.</li>
+                <li>Das Setzen oder Prüfen der App-Sperr-PIN friert die App auf langsameren Geräten nicht mehr ein.</li>
+                <li>Ein Server mit geändertem Hostschlüssel sagt das jetzt deutlich, und wer den neuen Schlüssel annimmt, ersetzt den gespeicherten.</li>
+                <li>Härtung des Terminals und der Dateiverwaltung.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.20.0<span class="release-date">2026-10-18</span></h2>
+            <ul>
+                <li>Die Unterstützung wurde auf Android 9 erweitert.</li>
+                <li>Die Meldung, die ein Server vor der Anmeldung zeigt, steht jetzt über der Passwortabfrage – lesbar, bevor Sie tippen.</li>
+                <li>Die Tastatur geht nicht mehr von selbst auf: jede Sitzung behält sie so, wie Sie sie verlassen haben, und über dem Sperrbildschirm erscheint sie nicht mehr.</li>
+                <li>Erzeugte ed25519-Schlüssel werden genau so geschrieben, wie ssh-keygen sie schreibt.</li>
+                <li>Auf dem Fernseher öffnet die OK-Taste die Tastatur im Terminal.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.19.1<span class="release-date">2026-10-08</span></h2>
+            <ul>
+                <li>Im Querformat läuft der Terminaltext nicht mehr unter die Navigationsleiste, und an runden Rändern wird nichts abgeschnitten.</li>
+                <li>Die Kopierschaltflächen folgen der Auswahl, statt unter der Statusleiste oder der Frontkamera zu liegen.</li>
+                <li>Eine kurze Login-Meldung ist sofort lesbar: die ersten Zeilen beginnen unter der einfahrenden Titelleiste.</li>
+                <li>Ein Download kollidiert nicht mehr mit einer gleichnamigen Datei in einem anderen Ordner, und Überschreiben ersetzt die richtige.</li>
+            </ul>
+        </article>
         <article class="release">
             <h2>1.19.0<span class="release-date">2026-10-02</span></h2>
             <ul>

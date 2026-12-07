@@ -27,13 +27,15 @@
     <meta property="og:url"         content="https://sshborg.com/ru/changelog.html">
     <meta property="og:title"       content="SSHBorg – история версий (Android)">
     <meta property="og:description" content="История версий SSHBorg для Android: что изменилось в каждой версии.">
-    <meta property="og:image"       content="https://sshborg.com/logo.png">
+    <meta property="og:image"       content="https://sshborg.com/og-image.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="627">
     <meta property="og:locale"      content="ru_RU">
     <!-- Twitter Card -->
-    <meta name="twitter:card"        content="summary">
+    <meta name="twitter:card"        content="summary_large_image">
     <meta name="twitter:title"       content="SSHBorg – история версий (Android)">
     <meta name="twitter:description" content="История версий SSHBorg для Android: что изменилось в каждой версии.">
-    <meta name="twitter:image"       content="https://sshborg.com/logo.png">
+    <meta name="twitter:image"       content="https://sshborg.com/og-image.jpg">
     <!-- JSON-LD -->
     <script type="application/ld+json">
     {
@@ -563,6 +565,55 @@
         <a class="tab" href="changelog-ios.html">iOS</a>
     </div>
 
+        <article class="release">
+            <h2>1.23.0<span class="release-date">2026-11-28</span></h2>
+            <ul>
+                <li>Добавлена поддержка OSC 52, включается в настройках узла.</li>
+                <li>Улучшена история терминала в сеансах mosh, насколько это позволяет mosh.</li>
+                <li>В браузере SFTP нажмите на папку в пути, чтобы перейти к ней, или напишите путь вручную.</li>
+                <li>Проброс портов теперь умеет и -R, а туннель, который не открылся, больше не уносит с собой соединение.</li>
+                <li>Один и тот же моноширинный шрифт везде, а не выбранный телефоном.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.22.0<span class="release-date">2026-11-11</span></h2>
+            <ul>
+                <li>Список хостов теперь показывает, когда вы подключались к каждому в последний раз.</li>
+                <li>Сеанс mosh переживает потерю сети столько, сколько вы выберете, до суток, и расходует меньше заряда, пока связи нет.</li>
+                <li>Резервная копия теперь включает три параметра терминала и SFTP, которых в ней не было.</li>
+                <li>Клавиатура больше не остаётся открытой над экраном блокировки с PIN.</li>
+                <li>Обновлены сторонние библиотеки, включая усиление уровня SSH и передачи файлов.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.21.0<span class="release-date">2026-10-31</span></h2>
+            <ul>
+                <li>Добавлена поддержка mosh: соединения сохраняются при смене сети.</li>
+                <li>Изменение хоста больше не стирает статистику, по которой сортируется список.</li>
+                <li>Установка или проверка PIN-кода блокировки больше не подвешивает приложение на медленных устройствах.</li>
+                <li>Сервер с изменившимся ключом хоста теперь прямо об этом сообщает, а принятие нового ключа заменяет сохранённый.</li>
+                <li>Повышена надёжность терминала и работы с файлами.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.20.0<span class="release-date">2026-10-18</span></h2>
+            <ul>
+                <li>Поддержка расширена и включает Android 9.</li>
+                <li>Сообщение, которое сервер показывает до входа, теперь появляется над запросом пароля — его можно прочитать, прежде чем набирать.</li>
+                <li>Клавиатура больше не открывается сама: каждый сеанс сохраняет её такой, какой вы её оставили, и она больше не появляется поверх экрана блокировки.</li>
+                <li>Создаваемые ключи ed25519 записываются точно так, как их пишет ssh-keygen.</li>
+                <li>На телевизоре кнопка OK открывает клавиатуру в терминале.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.19.1<span class="release-date">2026-10-08</span></h2>
+            <ul>
+                <li>В горизонтальной ориентации терминал больше не уходит под строку навигации, а на закруглённых краях ничего не обрезается.</li>
+                <li>Кнопки копирования следуют за выделением, а не оказываются под строкой состояния или фронтальной камерой.</li>
+                <li>Короткое приветствие при входе видно сразу: первые строки начинаются под убирающейся строкой заголовка.</li>
+                <li>Загрузка больше не конфликтует с одноимённым файлом в другой папке, а перезапись заменяет нужный.</li>
+            </ul>
+        </article>
         <article class="release">
             <h2>1.19.0<span class="release-date">2026-10-02</span></h2>
             <ul>

@@ -12,7 +12,8 @@ import android.util.Base64
 
 /**
  * Encrypts and decrypts private key material using an AES-256-GCM key stored in
- * the Android Keystore. Hardware backing is device-dependent and is not guaranteed.
+ * the Android Keystore. The AES key is used by handle, and hardware backing depends
+ * on the device. The Keystore does not require user authentication for this alias.
  *
  * Blob format: Base64(IV_12_bytes || ciphertext)
  */

@@ -1,5 +1,6 @@
 package com.sshborg.ui.settings
 
+import com.sshborg.terminal.saneScrollback
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatDelegate
@@ -18,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
@@ -27,6 +29,7 @@ import com.sshborg.BiometricHelper
 import com.sshborg.BuildConfig
 import com.sshborg.R
 import com.sshborg.data.AppPreferences
+import com.sshborg.data.MoshPatience
 import com.sshborg.isTelevision
 import com.sshborg.isTouchless
 import com.sshborg.ui.common.FocusOutlinedButton
@@ -84,9 +87,11 @@ fun SettingsScreen(
     val extraBar              by vm.extraBar.collectAsState()
     val hostSortMode          by vm.hostSortMode.collectAsState()
     val isMigrating           by vm.isMigrating.collectAsState()
+    val savingLockSecret      by vm.savingLockSecret.collectAsState()
     val nightMode             by vm.nightMode.collectAsState()
     val allowScreenshots      by vm.allowScreenshots.collectAsState()
     val scrollbackLines       by vm.scrollbackLines.collectAsState()
+    val moshSessionMinutes    by vm.moshSessionMinutes.collectAsState()
     val terminalFontSize      by vm.terminalFontSize.collectAsState()
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -385,7 +390,8 @@ fun SettingsScreen(
             )
 
             val saveScrollback = {
-                val n = scrollbackText.toIntOrNull()?.coerceIn(100, 50000) ?: 2000
+                val n = scrollbackText.toIntOrNull()?.let { saneScrollback(it) }
+                    ?: com.sshborg.terminal.TerminalBuffer.DEFAULT_SCROLLBACK
                 scrollbackText = n.toString()
                 vm.setScrollbackLines(n)
             }
@@ -421,6 +427,27 @@ fun SettingsScreen(
                             }
                         }
                     }
+                },
+            )
+
+            // How long a mosh session outlives its network. The figure is the server's, because
+            // that is the one with a cost — a shell kept alive on somebody's host — and what the
+            // app waits is derived from it five minutes shorter, never the other way round.
+            val moshPatienceOptions = MoshPatience.CHOICES.map { minutes ->
+                minutes to pluralStringResource(
+                    R.plurals.settings_mosh_patience_hours, minutes / 60, minutes / 60)
+            }
+            ListItem(
+                headlineContent = { Text(stringResource(R.string.settings_mosh_patience_title)) },
+                supportingContent = { Text(stringResource(R.string.settings_mosh_patience_subtitle)) },
+                trailingContent = {
+                    SettingSelect(
+                        label = stringResource(R.string.settings_mosh_patience_title),
+                        selected = moshSessionMinutes,
+                        options = moshPatienceOptions,
+                        onSelect = { vm.setMoshSessionMinutes(it) },
+                        touchless = touchless,
+                    )
                 },
             )
 
@@ -567,7 +594,10 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    if (touchless) {
+                    if (savingLockSecret) {
+                        // Hashing the new secret, which the dialog handed over on its way out.
+                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                    } else if (touchless) {
                         TvSelectField(
                             label = stringResource(R.string.settings_app_lock_title),
                             valueText = currentLockLabel,

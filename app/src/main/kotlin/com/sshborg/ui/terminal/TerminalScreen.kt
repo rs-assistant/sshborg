@@ -18,6 +18,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -51,6 +53,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sshborg.R
 import com.sshborg.SshBorgApp
@@ -59,7 +65,12 @@ import com.sshborg.isTouchless
 import com.sshborg.data.AppPreferences
 import com.sshborg.service.SessionManager
 import com.sshborg.terminal.TerminalView
+import com.sshborg.data.ssh.MoshUnavailable
+import com.sshborg.ui.common.hideKeyboard
 import com.sshborg.ui.common.ProblemContent
+import com.sshborg.ui.common.ServerBanner
+import com.sshborg.ui.common.ForwardNotice
+import com.sshborg.ui.common.monoFont
 import kotlinx.coroutines.delay
 
 /** How long the auto-hiding title bar stays down after the tap that called it. */
@@ -72,6 +83,15 @@ private const val TITLE_BAR_LINGER_MS = 3_000L
  * retreat also keeps it reachable a moment longer — a tap during it reverses the animation.
  */
 private const val TITLE_BAR_RETRACT_MS = 700
+
+/**
+ * How long the far end has to be silent before the terminal says so.
+ *
+ * Six seconds, which is two of mosh's three-second heartbeats: long enough that a packet lost
+ * once says nothing, short enough that somebody typing into a session that has stopped answering
+ * finds out before they wonder whether the app has frozen.
+ */
+private const val OUT_OF_CONTACT_AFTER_S = 6
 
 @Suppress("UNUSED_VARIABLE")
 
@@ -135,6 +155,18 @@ fun TerminalScreen(
     // terminal re-arms the wait, and a finger resting on the bar suspends it: reaching for the
     // disconnect button cannot lose the bar half way there.
     var barShown by remember { mutableStateOf(true) }
+    // Unless it would be lying over the host's own output instead of over rows left blank for it,
+    // which is a mosh session: there the screen belongs to the server and nothing can be pushed
+    // clear of the bar. See TerminalViewModel.barWouldHideOutput. Only the arrival changes — a tap
+    // brings the bar back as always, and the countdown then takes it away as always.
+    val barWouldHideOutput by vm.barWouldHideOutput.collectAsState()
+    // How long the far end has been silent, 0 when in contact or when the transport cannot tell.
+    val outOfContact by vm.outOfContact.collectAsState()
+    LaunchedEffect(barWouldHideOutput, barAutoHide) {
+        // Only the overlay can cover anything: a bar the user has chosen to keep fixed is above
+        // the terminal, not over it, and on a television it is fixed whatever the setting says.
+        if (barWouldHideOutput && barAutoHide) barShown = false
+    }
     var barHeld  by remember { mutableStateOf(false) }
     var barTick  by remember { mutableIntStateOf(0) }
     // What the selection covers on screen, and how tall the selection bar is: between them,
@@ -148,6 +180,20 @@ fun TerminalScreen(
     val allExtraBars   by vm.allExtraBars.collectAsState()
     val rootView = LocalView.current
 
+    /**
+     * Leaving this screen for good. The keyboard goes away now, at the tap, rather than in
+     * onDispose: Navigation destroys a screen only once its transition has finished, so a
+     * keyboard put away there hangs over the host list for the length of the animation. The
+     * session's memory is sealed first — this hide is ours, not the user putting the keyboard
+     * away, and it must not be recorded as such — and the seal comes off when the session is
+     * next on screen.
+     */
+    val leave: () -> Unit = {
+        app.sessionManager.freezeKeyboard(sessionId)
+        hideKeyboard(rootView)
+        onBack()
+    }
+
     // Tab bar data. All open Shell sessions, grouped by host (order preserved).
     // One host  -> per-session tabs (#1 #2 …); many hosts -> one tab per host.
     val currentSession = sessions.find { it.id == sessionId }
@@ -156,7 +202,10 @@ fun TerminalScreen(
 
     var ctrlActive by remember { mutableStateOf(false) }
     var altActive  by remember { mutableStateOf(false) }
-    var wordMode   by remember { mutableStateOf(false) }
+    // Ctrl and Alt are momentary and belong to the screen; word mode belongs to the session, or
+    // it is off again every time the terminal has been in the background. See
+    // [SessionManager.ActiveSession.wordMode].
+    val wordMode = currentSession?.wordMode == true
 
     val sendInput: (ByteArray) -> Unit = { bytes ->
         val out = when {
@@ -178,14 +227,10 @@ fun TerminalScreen(
     // Reject host key on hardware back during verification
     BackHandler(state is ConnectionState.HostKeyPrompt) { vm.rejectHostKey() }
     // Cancel password prompt on hardware back
-    BackHandler(state is ConnectionState.PasswordPrompt) { vm.submitPassword(""); onBack() }
-
-    LaunchedEffect(state) {
-        if (state is ConnectionState.Connected) {
-            delay(300)
-            terminalView?.showKeyboard()
-        }
-    }
+    BackHandler(state is ConnectionState.PasswordPrompt) { vm.submitPassword(""); leave() }
+    // Back out of a mosh failure the same way its own button does: SSH is already connected
+    // underneath, so leaving has to be said out loud and not simply by the screen going away.
+    BackHandler(state is ConnectionState.MoshFailed) { vm.leaveAfterMoshFailed(); leave() }
 
     // The countdown waits for the session to be up. Measured from the moment the screen appears
     // instead, it runs out while the user is still answering a password prompt or trusting a host
@@ -217,6 +262,52 @@ fun TerminalScreen(
     }
 
     val imeVisible = WindowInsets.isImeVisible
+
+    // The keyboard: the one moment it comes up by itself, and the memory that replaces the rest.
+    //
+    // Arriving: a session that has never been on screen opens with the keyboard up — that is the
+    // one automatic raise left in the app. Any session that has been here before, whether it was
+    // a sibling tab a moment ago or backgrounded for an hour, gets back exactly what it had when
+    // it left. Applied, not merely allowed: a keyboard that has to go down is put down, because
+    // the screen being left deliberately leaves it up.
+    //
+    // Leaving: whatever the user then does with it is recorded against the session, the tap on the
+    // terminal and the bar's own key included, since both of them end up in this inset. Recording
+    // only starts once the IME has settled, or the frames before it opens would be read as "put
+    // away" and the memory would be wrong from the first moment.
+    var keyboardSettled by remember { mutableStateOf(false) }
+    LaunchedEffect(sessionId, sessionUp, terminalView, app.lockGateUp) {
+        if (!sessionUp || terminalView == null) return@LaunchedEffect
+        // Nothing is recorded while this runs: a reconnect restarts the effect, and the keyboard
+        // moving because we moved it is not the user's doing. The seal from the last time this
+        // session was left comes off here, now that it is the one on screen.
+        keyboardSettled = false
+        // The gate going up stops this screen having any say in the keyboard: the gate puts it
+        // away itself, over every screen and not only this one. Standing down here is what keeps
+        // the session's memory intact — `keyboardSettled` stays false for as long as the gate is
+        // up, so that hide is not read back as the user putting the keyboard away, and when the
+        // gate comes down this effect runs again and gives the session what it had.
+        if (app.lockGateUp) return@LaunchedEffect
+        val wanted = app.sessionManager.keyboardWasUp(sessionId)
+        app.sessionManager.thawKeyboard(sessionId)
+        if (wanted) {
+            // The wait is for the view: asked sooner, the IME has nothing attached to open onto.
+            delay(300)
+            // Not behind the lock gate: it is drawn over this screen, not instead of it, so a
+            // session that finishes connecting while the app is locked would open a keyboard on
+            // top of the PIN pad.
+            if (!app.lockGateUp) terminalView?.showKeyboard()
+        } else {
+            // Put down at once, with no wait: after a tab switch the keyboard is on screen this
+            // very frame, and a third of a second of it sliding away reads as a glitch.
+            hideKeyboard(rootView)
+        }
+        delay(500)
+        keyboardSettled = true
+    }
+    LaunchedEffect(imeVisible, keyboardSettled, sessionId) {
+        if (keyboardSettled) app.sessionManager.setKeyboardUp(sessionId, imeVisible)
+    }
 
     // The system's furniture along the top edge, which both the terminal and anything floating
     // over it have to keep clear of: the status bar while it is there, and the camera cut-out when
@@ -254,13 +345,13 @@ fun TerminalScreen(
             },
             navigationIcon = {
                 // Back = send to background (don't disconnect)
-                IconButton(onClick = { vm.background(); onBack() }) {
+                IconButton(onClick = { vm.background(); leave() }) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.action_back))
                 }
             },
             actions = {
                 // Disconnect button
-                IconButton(onClick = { vm.disconnect(); onBack() }) {
+                IconButton(onClick = { vm.disconnect(); leave() }) {
                     Icon(Icons.Default.Close, contentDescription = stringResource(R.string.terminal_disconnect_cd))
                 }
             },
@@ -272,8 +363,61 @@ fun TerminalScreen(
         )
     }
 
+    // OSC 52: the host asking to put text on the clipboard. Three gates stand between the request
+    // and the clipboard, and none of them is in the parser:
+    //
+    //  - the **host's** own switch, which the ViewModel applies before anything reaches here;
+    //  - **RESUMED**, so a session running in the background cannot do it. The sessions outlive
+    //    this screen and keep parsing, which is exactly why this is tied to the lifecycle and not
+    //    to the composition, and why nothing is buffered: an event nobody is there for is dropped;
+    //  - the **lock gate**, because the screen being covered is not somebody looking at it.
+    //
+    // And it is never silent: the message names what happened and carries the way to stop it.
+    val snackbarHostState = remember { SnackbarHostState() }
+    // From the view tree rather than by casting the context: the cast is the usual way and it
+    // works until something wraps the context, and then the whole feature is simply silent.
+    val lifecycleOwner = rootView.findViewTreeLifecycleOwner() ?: ctx as? LifecycleOwner
+    val clipboardWritten = stringResource(R.string.terminal_clipboard_from_host)
+    val clipboardDisable = stringResource(R.string.terminal_clipboard_disable)
+    LaunchedEffect(lifecycleOwner, sessionId) {
+        val lifecycle = lifecycleOwner?.lifecycle ?: return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            vm.clipboardFromHost.collect { text ->
+                if (app.lockGateUp) return@collect
+                val cb = ctx.getSystemService(android.content.Context.CLIPBOARD_SERVICE)
+                        as android.content.ClipboardManager
+                cb.setPrimaryClip(android.content.ClipData.newPlainText("terminal", text))
+                val answer = snackbarHostState.showSnackbar(
+                    message = clipboardWritten,
+                    actionLabel = clipboardDisable,
+                    duration = SnackbarDuration.Long,
+                )
+                if (answer == SnackbarResult.ActionPerformed) vm.refuseClipboardFromHost()
+            }
+        }
+    }
+
+    // A forwarding rule that did not open: said once, here, where the session was asked for.
+    ForwardNotice(
+        outcomes = vm.forwards.collectAsState().value,
+        snackbarHostState = snackbarHostState,
+        onShown = vm::forwardsReported,
+    )
+
     Scaffold(
         contentWindowInsets = WindowInsets(0),
+        // The Scaffold's own insets are zero because the terminal takes them itself, row by
+        // measured row — so the snackbar has to be given the ones it needs, or it sits under the
+        // navigation bar and behind the keyboard. Same bottom inset the terminal uses.
+        snackbarHost = {
+            SnackbarHost(
+                snackbarHostState,
+                modifier = Modifier.windowInsetsPadding(
+                    WindowInsets.ime.union(WindowInsets.navigationBars)
+                        .only(WindowInsetsSides.Bottom)
+                ),
+            )
+        },
         // Fixed: the bar is the Scaffold's, and the terminal starts below it, exactly as before.
         // Auto-hiding: the Scaffold has no top bar at all and the terminal owns the whole height,
         // with the bar drawn over it further down.
@@ -331,7 +475,9 @@ fun TerminalScreen(
                         view.onTapConfirmed        = { barTick++; barShown = true }
                         vm.onNeedsRedraw           = { view.postInvalidate() }
                         terminalView               = view
-                        view.wordMode              = wordMode
+                        // Without asking for the keyboard: this assignment is also how the
+                        // mode is put back onto a view built on the way back from the background.
+                        view.setWordMode(wordMode, askForKeyboard = false)
                         // Re-read on every recomposition, not inside onResize: the bar is measured
                         // a frame after the terminal, and no resize follows to ask again.
                         vm.rowsUnderTitleBar =
@@ -406,16 +552,15 @@ fun TerminalScreen(
                             keyboardVisible  = imeVisible,
                             onCtrlToggle     = { ctrlActive = !ctrlActive },
                             onAltToggle      = { altActive  = !altActive  },
-                            onWordModeToggle = { wordMode   = !wordMode   },
+                            onWordModeToggle = {
+                                // The view first, so the IME is restarted by the press itself.
+                                terminalView?.setWordMode(!wordMode, askForKeyboard = true)
+                                vm.setWordMode(!wordMode)
+                            },
                             onPinToggle      = { vm.toggleExtraBarPinned() },
                             onKeyboardToggle = {
-                                if (imeVisible) {
-                                    val imm = ctx.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
-                                        as android.view.inputmethod.InputMethodManager
-                                    imm.hideSoftInputFromWindow(rootView.windowToken, 0)
-                                } else {
-                                    terminalView?.showKeyboard()
-                                }
+                                if (imeVisible) hideKeyboard(rootView)
+                                else terminalView?.showKeyboard()
                             },
                             onKey            = { bytes -> sendInput(bytes) },
                             cursorKeys       = { vm.cursorKeyBytes(it) },
@@ -453,6 +598,38 @@ fun TerminalScreen(
                                 }
                             }
                     ) { titleBar() }
+                }
+            }
+
+            // Contact lost, and still trying. The one thing a synchronised screen owes whoever is
+            // looking at it: a terminal nothing is arriving at looks exactly like a terminal with
+            // nothing to say, and without this line the difference is invisible for as long as the
+            // transport is willing to wait. It appears by itself and goes by itself.
+            //
+            // Placed where the error overlays are placed, a quarter from the top, and for both of
+            // the reasons that position exists. At the top it landed on the front camera of the
+            // first tablet it was tried on — the same strip that put the selection bar under a
+            // camera once — and at the true centre the soft keyboard can cover it, since the
+            // terminal does not always give the keyboard its space back.
+            if (outOfContact >= OUT_OF_CONTACT_AFTER_S) {
+                val sinceLabel = if (outOfContact < 60) {
+                    stringResource(R.string.terminal_no_contact_seconds, outOfContact)
+                } else {
+                    stringResource(R.string.terminal_no_contact_minutes, outOfContact / 60)
+                }
+                Box(Modifier.fillMaxSize(), contentAlignment = BiasAlignment(0f, -0.5f)) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        shape = MaterialTheme.shapes.small,
+                        shadowElevation = 4.dp,
+                    ) {
+                        Text(
+                            sinceLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
                 }
             }
 
@@ -540,20 +717,28 @@ fun TerminalScreen(
                 is ConnectionState.PasswordPrompt  -> PasswordDialog(
                     hostname      = s.hostname,
                     wrongPassword = s.wrongPassword,
+                    banner        = s.banner,
                     onConfirm     = vm::submitPassword,
-                    onDismiss     = { vm.submitPassword(""); onBack() },
+                    onDismiss     = { vm.submitPassword(""); leave() },
                 )
                 is ConnectionState.HostKeyPrompt   -> HostKeyDialog(
                     hostname    = s.hostname,
                     fingerprint = s.fingerprint,
+                    changed     = s.changed,
                     onAccept    = { vm.acceptHostKey() },
                     onReject    = { vm.rejectHostKey() },
+                )
+                is ConnectionState.MoshFailed      -> MoshFailedDialog(
+                    reason     = s.reason,
+                    detail     = s.detail,
+                    onCarryOn  = { vm.carryOnOverSsh() },
+                    onLeave    = { vm.leaveAfterMoshFailed(); leave() },
                 )
                 is ConnectionState.Error           -> ErrorOverlay(message = s.message, detail = s.detail, onBack = onBack)
                 is ConnectionState.Disconnected    -> DisconnectedOverlay(
                     summary = s.summary,
                     detail  = s.detail,
-                    onClose = { vm.disconnect(); onBack() },
+                    onClose = { vm.disconnect(); leave() },
                 )
                 is ConnectionState.Connected       -> { /* normal */ }
             }
@@ -571,7 +756,7 @@ fun TerminalScreen(
 
     // Auto-navigate back when the remote shell exits cleanly
     LaunchedEffect(Unit) {
-        vm.navBack.collect { onBack() }
+        vm.navBack.collect { leave() }
     }
 
     // Dismiss keyboard on screen exit — unless we're just switching to a
@@ -582,9 +767,7 @@ fun TerminalScreen(
             if (app.sessionManager.switchingTab) {
                 app.sessionManager.switchingTab = false
             } else {
-                val imm = view.context.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
-                        as android.view.inputmethod.InputMethodManager
-                imm.hideSoftInputFromWindow(view.windowToken, 0)
+                hideKeyboard(view)
             }
         }
     }
@@ -808,6 +991,7 @@ private fun LoadingOverlay(message: String) {
 private fun PasswordDialog(
     hostname: String,
     wrongPassword: Boolean = false,
+    banner: String? = null,
     onConfirm: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -818,6 +1002,8 @@ private fun PasswordDialog(
         title = { Text(stringResource(R.string.password_dialog_title, hostname)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Above the field, because a banner is read before typing or not at all.
+                if (!banner.isNullOrBlank()) ServerBanner(banner)
                 if (wrongPassword) {
                     Text(
                         stringResource(R.string.password_auth_failed),
@@ -856,13 +1042,96 @@ private fun PasswordDialog(
     )
 }
 
+/**
+ * Mosh was asked for and could not be started: what went wrong, and the two things that can be
+ * done about it.
+ *
+ * There is no third option and no silent one. The switch is per host and explicit, so falling back
+ * to SSH without a word would be answering a question nobody asked — and three of the four causes
+ * are on the server, where only the person reading this can do anything about them.
+ */
 @Composable
-private fun HostKeyDialog(hostname: String, fingerprint: String, onAccept: () -> Unit, onReject: () -> Unit) {
+private fun MoshFailedDialog(
+    reason: MoshUnavailable.Reason,
+    detail: String?,
+    onCarryOn: () -> Unit,
+    onLeave: () -> Unit,
+) {
     AlertDialog(
-        onDismissRequest = onReject,
-        title = { Text(stringResource(R.string.hostkey_title)) },
+        // Not dismissible by tapping outside: the session is waiting for an answer, and there is
+        // no sensible default to give it.
+        onDismissRequest = {},
+        title = { Text(stringResource(R.string.mosh_failed_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(
+                        when (reason) {
+                            MoshUnavailable.Reason.NotInstalled -> R.string.mosh_failed_not_installed
+                            MoshUnavailable.Reason.LocaleNotUtf8 -> R.string.mosh_failed_locale
+                            MoshUnavailable.Reason.NoConnectLine -> R.string.mosh_failed_no_answer
+                            MoshUnavailable.Reason.NoUdpAnswer -> R.string.mosh_failed_no_udp
+                        }
+                    )
+                )
+                // What the server actually said, for the one case where that is the diagnosis.
+                // Selectable rather than copied by a button: it is short, and the dialog already
+                // has two buttons that matter more. The handover line never reaches here — the
+                // session key is taken out of it before anything else happens to the text.
+                if (!detail.isNullOrBlank()) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.extraSmall,
+                    ) {
+                        SelectionContainer {
+                            Text(
+                                detail,
+                                modifier = Modifier
+                                    .heightIn(max = 160.dp)
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(8.dp),
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = monoFont(),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            OutlinedButton(onClick = onCarryOn) { Text(stringResource(R.string.mosh_action_carry_on)) }
+        },
+        dismissButton = {
+            TextButton(onClick = onLeave) { Text(stringResource(R.string.mosh_action_leave)) }
+        },
+    )
+}
+
+@Composable
+private fun HostKeyDialog(
+    hostname: String,
+    fingerprint: String,
+    changed: Boolean,
+    onAccept: () -> Unit,
+    onReject: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onReject,
+        // A host being introduced and the host we pinned offering a different key are not the
+        // same question, and until now they were the same dialog. The second one is the only
+        // place in the app where red is the right colour: it is the one check that says the
+        // server is the server, and it has just failed.
+        title = { Text(stringResource(if (changed) R.string.hostkey_changed_title else R.string.hostkey_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (changed) {
+                    Text(
+                        stringResource(R.string.hostkey_changed_warning),
+                        color = MaterialTheme.colorScheme.error,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(stringResource(R.string.hostkey_changed_explain), style = MaterialTheme.typography.bodySmall)
+                }
                 Text(stringResource(R.string.hostkey_terminal_host, hostname))
                 Text(stringResource(R.string.hostkey_terminal_fingerprint))
                 Text(fingerprint, style = MaterialTheme.typography.bodySmall)
@@ -870,7 +1139,11 @@ private fun HostKeyDialog(hostname: String, fingerprint: String, onAccept: () ->
             }
         },
         confirmButton = {
-            OutlinedButton(onClick = onAccept) { Text(stringResource(R.string.action_trust)) }
+            // What the button does, rather than how to feel about it: accepting a changed key
+            // replaces the one that was pinned, and that is the part worth knowing before tapping.
+            OutlinedButton(onClick = onAccept) {
+                Text(stringResource(if (changed) R.string.hostkey_changed_accept else R.string.action_trust))
+            }
         },
         dismissButton = {
             OutlinedButton(

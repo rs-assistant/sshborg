@@ -25,6 +25,8 @@ import com.sshborg.service.TransferTask
 import com.sshborg.ui.editor.EDITOR_MAX_BYTES
 import com.sshborg.ui.editor.EditorState
 import com.sshborg.ui.editor.TextFile
+import com.sshborg.ui.common.ErrorReport
+import com.sshborg.ui.common.ErrorReportDialog
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
@@ -35,8 +37,14 @@ class SftpViewModel(app: Application) : AndroidViewModel(app) {
     sealed interface State {
         object Connecting : State
         object Preparing : State
-        data class HostKeyPrompt(val hostname: String, val fingerprint: String) : State
-        data class PasswordPrompt(val hostname: String, val wrongPassword: Boolean = false) : State
+        /** @param changed the host had a key pinned and this is not it. */
+        data class HostKeyPrompt(val hostname: String, val fingerprint: String, val changed: Boolean) : State
+        /** @param banner what the server said before letting anyone in, if it said anything. */
+        data class PasswordPrompt(
+            val hostname: String,
+            val wrongPassword: Boolean = false,
+            val banner: String? = null,
+        ) : State
         data class Listing(val path: String, val entries: List<SftpEntry>, val nonce: Long = 0L) : State
         data class Downloading(val filename: String, val location: String, val bytesReceived: Long, val fileIndex: Int = 1, val totalFiles: Int = 1, val startedAt: Long = 0L) : State
         data class Downloaded(
@@ -398,7 +406,7 @@ class SftpViewModel(app: Application) : AndroidViewModel(app) {
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), true)
 
     /** Emitted when a file to be downloaded already exists in [downloadFolder]. */
-    data class ConflictData(val entry: SftpEntry, val remotePath: String, val existingUri: Uri, val localDir: String)
+    data class ConflictData(val entry: SftpEntry, val remotePath: String, val existing: DownloadRef, val localDir: String)
     private val _conflictEvent = MutableSharedFlow<ConflictData>(extraBufferCapacity = 1)
     val conflictEvent: SharedFlow<ConflictData> = _conflictEvent
 
@@ -450,6 +458,23 @@ class SftpViewModel(app: Application) : AndroidViewModel(app) {
 
     fun resolveMoveConflict(decision: MoveDecision) { moveDecision.tryEmit(decision) }
 
+    /**
+     * What became of the host's forwarding rules, for the screen to report once. The file
+     * browser opens them too — a host's rules belong to the host, not to the terminal — so it
+     * is also the screen that has to explain a rule that did not open. See [ForwardOutcome].
+     */
+    private val _forwards = MutableStateFlow<List<ForwardOutcome>>(emptyList())
+    val forwards: StateFlow<List<ForwardOutcome>> = _forwards.asStateFlow()
+
+    fun forwardsReported() { _forwards.value = emptyList() }
+
+    private val _hostLabel = MutableStateFlow("")
+    /**
+     * The host this session is on, which is the screen's title now that the path has a bar of its
+     * own. Taken from the session rather than the host row: it is what the tab was opened as.
+     */
+    val hostLabel: StateFlow<String> = _hostLabel.asStateFlow()
+
     private val _cut = MutableStateFlow<SessionManager.SftpCut?>(null)
     /** What is waiting to be pasted, or null. Mirrors the session's own copy. */
     val cut: StateFlow<SessionManager.SftpCut?> = _cut.asStateFlow()
@@ -476,6 +501,8 @@ class SftpViewModel(app: Application) : AndroidViewModel(app) {
         val session = sessionManager.get(id) ?: run {
             _state.value = State.Error(getApplication<Application>().getString(R.string.error_session_not_found)); return
         }
+
+        _hostLabel.value = session.hostLabel
 
         if (session.sftpSession != null) {
             sftpSession = session.sftpSession
@@ -513,46 +540,43 @@ class SftpViewModel(app: Application) : AndroidViewModel(app) {
                 _state.value = State.Error(getApplication<Application>().getString(R.string.error_host_not_found)); return@launch
             }
             _showHidden.value = host.sftpShowHidden
-            // Authorize BEFORE reading or decrypting saved credentials.
-            if (!ConnectionAuthorization.requireFreshAuthentication()) {
-                _state.value = State.Error("SFTP connection authorization was cancelled or unavailable")
-                return@launch
-            }
-            val initialAuth = runCatching { buildAuth(host) }
-            if (initialAuth.isFailure) {
-                _state.value = State.Error("Unable to unlock SSH credentials", initialAuth.exceptionOrNull()?.message)
-                return@launch
-            }
-            var auth = initialAuth.getOrNull() ?: run {
-                if (host.keyId != null) {
-                    _state.value = State.Error("Selected SSH key is unavailable or not encrypted; re-import the key")
-                }
-                return@launch
-            }
-            var wrongPassword = false
+            // Same three as in the terminal, and for the same reasons: the prompt is raised
+            // from inside the connect now, so closing it, a refusal and "was anyone even
+            // asked" all have to be carried out of the attempt. See [TerminalViewModel.connect].
+            var passwordCancelled = false
+            var passwordRefused = false
+            var passwordAsked = false
 
             val jumpHostEntities = if (host.jumpMode == "host_list") {
                 buildJumpHostEntities(host.jumpHostIdList)
             } else emptyList()
 
-            var firstAttempt = true
             while (true) {
-                // Password retry is a NEW SSH transport; require fresh authorization.
-                if (!firstAttempt && !ConnectionAuthorization.requireFreshAuthentication()) {
+                if (!ConnectionAuthorization.requireFreshAuthentication()) {
                     _state.value = State.Error("SFTP connection authorization was cancelled or unavailable")
                     return@launch
                 }
-                firstAttempt = false
+                val auth = try {
+                    if (passwordRefused) SshAuth.Interactive else buildAuth(host)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    _state.value = State.Error("Unable to unlock SSH credentials", e.message)
+                    return@launch
+                }
                 _state.value = State.Connecting
+                passwordAsked = false
 
                 val jumpHosts = if (host.jumpMode == "host_list") {
                     jumpHostEntities.mapNotNull { jumpHost ->
-                        val jumpResult = runCatching { buildJumpAuth(jumpHost) }
-                        if (jumpResult.isFailure) {
-                            _state.value = State.Error("Unable to unlock jump host credentials", jumpResult.exceptionOrNull()?.message)
+                        val jumpAuth = try {
+                            buildJumpAuth(jumpHost)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            _state.value = State.Error("Unable to unlock jump host credentials", e.message)
                             return@launch
-                        }
-                        val jumpAuth = jumpResult.getOrNull() ?: run {
+                        } ?: run {
                             _state.value = State.Error("Jump host credentials unavailable")
                             return@launch
                         }
@@ -581,30 +605,53 @@ class SftpViewModel(app: Application) : AndroidViewModel(app) {
                             jumpHosts          = jumpHosts,
                             portForwardings    = parsePortForwardings(host.portForwardings),
                             allowLegacyCiphers = host.allowLegacyCiphers,
-                        )
-                    ) { hostname, fingerprint, keyLine ->
+                        ),
+                        onPasswordNeeded = { hostname, banner, retry ->
+                            runBlocking {
+                                passwordAsked = true
+                                if (retry) passwordRefused = true
+                                _state.value = State.PasswordPrompt(
+                                    hostname      = hostname,
+                                    wrongPassword = passwordRefused,
+                                    banner        = banner,
+                                )
+                                val pwd = passwordResult.first()
+                                if (pwd.isEmpty()) {
+                                    passwordCancelled = true
+                                    null
+                                } else {
+                                    _state.value = State.Connecting
+                                    pwd
+                                }
+                            }
+                        },
+                    ) { hostname, fingerprint, keyLine, changed ->
                         runBlocking {
-                            _state.value = State.HostKeyPrompt(hostname, fingerprint)
+                            _state.value = State.HostKeyPrompt(hostname, fingerprint, changed)
                             val accepted = hostKeyResult.first()
                             if (accepted) {
                                 _state.value = State.Connecting
                                 val current = hostDao.getById(hostId)
                                 if (current != null) {
                                     if (hostname == host.hostname) {
-                                        if (current.knownHostsEntry == null)
-                                            hostDao.upsert(current.copy(knownHostsEntry = keyLine))
+                                        // See the same spot in TerminalViewModel: accepting a key
+                                        // has to replace the one it was offered against.
+                                        hostDao.upsert(current.copy(
+                                            knownHostsEntry = KnownHosts.replacing(current.knownHostsEntry, keyLine),
+                                        ))
                                     } else if (host.jumpMode == "host_list") {
                                         val jumpEntity = jumpHostEntities.find { it.hostname == hostname }
                                         if (jumpEntity != null) {
                                             val jCurrent = hostDao.getById(jumpEntity.id)
-                                            if (jCurrent != null && jCurrent.knownHostsEntry == null)
-                                                hostDao.upsert(jCurrent.copy(knownHostsEntry = keyLine))
+                                            if (jCurrent != null)
+                                                hostDao.upsert(jCurrent.copy(
+                                                    knownHostsEntry = KnownHosts.replacing(jCurrent.knownHostsEntry, keyLine),
+                                                ))
                                         }
                                     } else {
-                                        val existing = current.jumpHostKeys
-                                            ?.lines()?.filter { it.isNotBlank() } ?: emptyList()
-                                        if (keyLine !in existing)
-                                            hostDao.upsert(current.copy(jumpHostKeys = (existing + keyLine).joinToString("\n")))
+                                        val merged = KnownHosts.replacing(current.jumpHostKeys, keyLine)
+                                        if (merged != current.jumpHostKeys)
+                                            hostDao.upsert(current.copy(jumpHostKeys = merged))
                                     }
                                 }
                             }
@@ -616,21 +663,24 @@ class SftpViewModel(app: Application) : AndroidViewModel(app) {
                 val session = result.getOrNull()
                 if (session != null) {
                     sftpSession = session
+                    _forwards.value = session.forwards
                     sessionManager.update(id) { it.copy(sftpSession = session, status = SessionManager.Status.Connected) }
                     val saved = hostDao.getById(hostId) ?: host
-                    if (saved.knownHostsEntry == null)
-                        hostDao.upsert(saved.copy(knownHostsEntry = session.hostKeyLine))
+                    val pinned = KnownHosts.replacing(saved.knownHostsEntry, session.hostKeyLine)
+                    if (pinned != saved.knownHostsEntry)
+                        hostDao.upsert(saved.copy(knownHostsEntry = pinned))
                     if (session.newJumpHostKeyLines.isNotEmpty()) {
                         val current = hostDao.getById(hostId) ?: saved
-                        val existing = current.jumpHostKeys?.lines()?.filter { it.isNotBlank() } ?: emptyList()
-                        val toAdd = session.newJumpHostKeyLines.filter { it !in existing }
-                        if (toAdd.isNotEmpty())
-                            hostDao.upsert(current.copy(jumpHostKeys = (existing + toAdd).joinToString("\n")))
+                        val merged = session.newJumpHostKeyLines
+                            .fold(current.jumpHostKeys) { blob, line -> KnownHosts.replacing(blob, line) }
+                        if (merged != current.jumpHostKeys)
+                            hostDao.upsert(current.copy(jumpHostKeys = merged))
                     }
                     for ((jumpHostId, keyLine) in session.newJumpHostKeyUpdates) {
                         val jCurrent = hostDao.getById(jumpHostId) ?: continue
-                        if (jCurrent.knownHostsEntry == null)
-                            hostDao.upsert(jCurrent.copy(knownHostsEntry = keyLine))
+                        hostDao.upsert(jCurrent.copy(
+                            knownHostsEntry = KnownHosts.replacing(jCurrent.knownHostsEntry, keyLine),
+                        ))
                     }
                     val startPaths = when (host.sftpStartMode) {
                         "last", "fixed" -> listOfNotNull(
@@ -653,15 +703,14 @@ class SftpViewModel(app: Application) : AndroidViewModel(app) {
                 }
 
                 val err = result.exceptionOrNull()
-                if (isAuthFailure(err) && auth !is SshAuth.PublicKey) {
-                    _state.value = State.PasswordPrompt(host.hostname, wrongPassword = true)
-                    val pwd = passwordResult.first()
-                    if (pwd.isEmpty()) {
-                        _state.value = State.Disconnected
-                        sessionManager.update(id) { it.copy(status = SessionManager.Status.Error) }
-                        return@launch
-                    }
-                    auth = SshAuth.Password(pwd)
+                if (passwordCancelled) {
+                    _state.value = State.Disconnected
+                    sessionManager.update(id) { it.copy(status = SessionManager.Status.Error) }
+                    return@launch
+                }
+                val worthAsking = auth !is SshAuth.Interactive || passwordAsked
+                if (isAuthFailure(err) && auth !is SshAuth.PublicKey && worthAsking) {
+                    passwordRefused = true
                 } else {
                     _state.value = State.Error(
                         err?.message ?: getApplication<Application>().getString(R.string.error_connection_failed),
@@ -684,12 +733,33 @@ class SftpViewModel(app: Application) : AndroidViewModel(app) {
 
     // ── Navigation ────────────────────────────────────────────────────────────
 
-    fun navigateTo(path: String) {
+    fun navigateTo(path: String) = navigate(path, typed = false)
+
+    /**
+     * Goes where the user wrote, which is a shell habit and not a path: it is resolved against the
+     * directory they are standing in and the home the connection opened in (see [SftpPaths]), and
+     * then checked to be a directory, which a tapped folder never needs to be.
+     *
+     * A path that is not there is left as it was found: nothing moves, and the failure goes to the
+     * error report carrying the server's own words for it.
+     */
+    fun navigateToTyped(input: String) {
+        val here = (state.value as? State.Listing)?.path?.ifEmpty { "/" } ?: "/"
+        val target = SftpPaths.resolve(input, here, sftpSession?.homePath ?: "/") ?: return
+        if (target == here) return
+        navigate(target, typed = true)
+    }
+
+    private fun navigate(path: String, typed: Boolean) {
         // Drop the tap if a navigation is already running (see [navigating]).
         if (!navigating.compareAndSet(false, true)) return
         viewModelScope.launch(Dispatchers.IO) {
             try {
                 runCatching {
+                    // Inside the guard: one SFTP channel serves one exchange at a time.
+                    if (typed && !sftpSession!!.isDirectory(path)) {
+                        throw java.io.IOException(str(R.string.sftp_not_a_directory))
+                    }
                     val entries = sftpSession!!.listDir(path)
                     pathStack.add(path)
                     sessionManager.update(sessionId ?: return@launch) { it.copy(sftpCurrentPath = path) }
@@ -735,7 +805,7 @@ class SftpViewModel(app: Application) : AndroidViewModel(app) {
         val session = sftpSession ?: return
         val id = sessionId ?: return
         viewModelScope.launch(Dispatchers.IO) {
-            getApplication<Application>().contentResolver.delete(conflict.existingUri, null, null)
+            DownloadStore.remove(getApplication(), conflict.existing)
             startForegroundObservation(transferManager.enqueue(id, session, conflict.remotePath, conflict.entry.name, conflict.localDir))
         }
     }
@@ -798,7 +868,7 @@ class SftpViewModel(app: Application) : AndroidViewModel(app) {
                 // the top. A cancelled batch plans nothing, and the empty check below ends it.
                 plan.toDelete.forEach { task ->
                     findExistingDownload(task.filename, task.localDir)
-                        ?.let { context.contentResolver.delete(it, null, null) }
+                        ?.let { DownloadStore.remove(context, it) }
                 }
                 tasksToDownload = plan.toDownload
             }
@@ -926,17 +996,20 @@ class SftpViewModel(app: Application) : AndroidViewModel(app) {
      * silently if the file is gone or nothing can open it.
      */
     fun openDownloadedFile(filename: String, localDir: String) {
-        val uri = findExistingDownload(filename, localDir) ?: return
+        val context = getApplication<Application>()
+        val ref = findExistingDownload(filename, localDir) ?: return
         val mime = MimeTypeMap.getSingleton()
             .getMimeTypeFromExtension(filename.substringAfterLast('.', "").lowercase())
         runCatching {
-            getApplication<Application>().startActivity(DownloadIntents.open(uri, mime, filename))
+            context.startActivity(
+                DownloadIntents.open(DownloadStore.viewUri(context, ref), mime, filename)
+            )
         }
     }
 
     /** @see DownloadStore.find */
-    private fun findExistingDownload(filename: String, localDir: String): Uri? =
-        DownloadStore.find(getApplication<Application>().contentResolver, filename, localDir)
+    private fun findExistingDownload(filename: String, localDir: String): DownloadRef? =
+        DownloadStore.find(getApplication(), filename, localDir)
 
     /** Returns a name like "file(1).txt" that is not in [taken] (the remote folder's names). */
     private fun uniqueRemoteName(original: String, taken: Set<String>): String =
@@ -1335,41 +1408,25 @@ class SftpViewModel(app: Application) : AndroidViewModel(app) {
             .mapNotNull { hostDao.getById(it) }
     }
 
-    /**
-     * Public-key auth for [host]. A stored key is always unlocked — an encrypted one is unlocked
-     * at import — so nothing has to be asked for here. Null when the host has no key, or its key
-     * cannot be read.
-     */
     private suspend fun keyAuthFor(host: HostEntity): SshAuth.PublicKey? {
-        val key = host.keyId?.let { keyDao.getById(it) } ?: return null
+        val id = host.keyId ?: return null
+        val key = keyDao.getById(id)
+            ?: error("Selected SSH key is unavailable; re-import it before connecting")
         val pem = KeystoreManager.getPrivateKeyPem(key)
-            ?: throw IllegalStateException("Stored SSH key is not encrypted; re-import it before connecting")
+            ?: error("Stored SSH key is not encrypted; re-import it before connecting")
         return SshAuth.PublicKey(pem)
     }
 
-    private suspend fun buildJumpAuth(host: HostEntity): SshAuth? {
-        if (host.keyId != null) return keyAuthFor(host)
-        val keyAuth = keyAuthFor(host)
-        return when {
-            keyAuth != null -> keyAuth
-            !host.encryptedPassword.isNullOrEmpty() ->
-                runCatching { SshAuth.Password(KeystoreManager.decrypt(host.encryptedPassword)) }.getOrNull()
-            else -> null
-        }
-    }
+    private suspend fun buildJumpAuth(host: HostEntity): SshAuth? =
+        keyAuthFor(host) ?: savedPasswordAuth(host)
 
-    private suspend fun buildAuth(host: HostEntity): SshAuth? {
-        if (host.keyId != null) return keyAuthFor(host)
-        val keyAuth = keyAuthFor(host)
-        return if (keyAuth != null) {
-            keyAuth
-        } else if (!host.encryptedPassword.isNullOrEmpty()) {
-            SshAuth.Password(KeystoreManager.decrypt(host.encryptedPassword))
-        } else {
-            _state.value = State.PasswordPrompt(host.hostname)
-            val pwd = passwordResult.first()
-            if (pwd.isEmpty()) { _state.value = State.Disconnected; null }
-            else SshAuth.Password(pwd)
-        }
+    private suspend fun buildAuth(host: HostEntity): SshAuth =
+        keyAuthFor(host) ?: savedPasswordAuth(host) ?: SshAuth.Interactive
+
+    private fun savedPasswordAuth(host: HostEntity): SshAuth.Password? {
+        val encrypted = host.encryptedPassword?.takeIf { it.isNotEmpty() }
+        if (encrypted != null) return SshAuth.Password(KeystoreManager.decrypt(encrypted))
+        check(host.password.isNullOrEmpty()) { "Stored SSH password is not encrypted; save it again before connecting" }
+        return null
     }
 }

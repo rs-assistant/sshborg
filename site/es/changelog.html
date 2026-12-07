@@ -27,13 +27,15 @@
     <meta property="og:url"         content="https://sshborg.com/es/changelog.html">
     <meta property="og:title"       content="SSHBorg – Historial de versiones (Android)">
     <meta property="og:description" content="Historial de versiones de SSHBorg para Android: qué cambió en cada versión.">
-    <meta property="og:image"       content="https://sshborg.com/logo.png">
+    <meta property="og:image"       content="https://sshborg.com/og-image.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="627">
     <meta property="og:locale"      content="es_ES">
     <!-- Twitter Card -->
-    <meta name="twitter:card"        content="summary">
+    <meta name="twitter:card"        content="summary_large_image">
     <meta name="twitter:title"       content="SSHBorg – Historial de versiones (Android)">
     <meta name="twitter:description" content="Historial de versiones de SSHBorg para Android: qué cambió en cada versión.">
-    <meta name="twitter:image"       content="https://sshborg.com/logo.png">
+    <meta name="twitter:image"       content="https://sshborg.com/og-image.jpg">
     <!-- JSON-LD -->
     <script type="application/ld+json">
     {
@@ -563,6 +565,55 @@
         <a class="tab" href="changelog-ios.html">iOS</a>
     </div>
 
+        <article class="release">
+            <h2>1.23.0<span class="release-date">2026-11-28</span></h2>
+            <ul>
+                <li>Añadido soporte de OSC 52, se activa en los ajustes del host.</li>
+                <li>Mejor historial del terminal en sesiones mosh, hasta donde mosh lo permite.</li>
+                <li>En el navegador SFTP, toca una carpeta de la ruta para saltar allí, o escribe la ruta a mano.</li>
+                <li>El reenvío de puertos ahora también hace -R, y un túnel que no se abre ya no se lleva por delante la conexión.</li>
+                <li>La misma fuente de ancho fijo en todas partes, no la que elija cada teléfono.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.22.0<span class="release-date">2026-11-11</span></h2>
+            <ul>
+                <li>La lista de hosts muestra ahora cuándo te conectaste por última vez a cada uno.</li>
+                <li>Una sesión mosh sobrevive a la pérdida de red el tiempo que elijas, hasta un día, y consume menos batería mientras no hay contacto.</li>
+                <li>La copia de seguridad incluye ahora tres ajustes de terminal y SFTP que le faltaban.</li>
+                <li>El teclado ya no se queda abierto sobre la pantalla de bloqueo con PIN.</li>
+                <li>Actualizadas las bibliotecas de terceros, con refuerzo de SSH y de las transferencias.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.21.0<span class="release-date">2026-10-31</span></h2>
+            <ul>
+                <li>Añadido el soporte para mosh: las conexiones persisten al cambiar de red.</li>
+                <li>Editar un host ya no borra las estadísticas que ordenan la lista.</li>
+                <li>Establecer o comprobar el PIN de bloqueo ya no congela la aplicación en dispositivos lentos.</li>
+                <li>Un servidor cuya clave de host ha cambiado ahora lo dice claramente, y al aceptar la nueva se sustituye la guardada.</li>
+                <li>Refuerzo del terminal y del manejo de archivos.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.20.0<span class="release-date">2026-10-18</span></h2>
+            <ul>
+                <li>La compatibilidad se ha ampliado para incluir Android 9.</li>
+                <li>El mensaje que un servidor muestra antes de iniciar sesión ahora aparece sobre la petición de contraseña, así lo lees antes de escribir.</li>
+                <li>El teclado ya no se abre por su cuenta: cada sesión lo mantiene como lo dejaste, abierto o cerrado, y ya no sale sobre la pantalla de bloqueo.</li>
+                <li>Las claves ed25519 generadas se escriben exactamente como las escribe ssh-keygen.</li>
+                <li>En Android TV, la tecla OK abre el teclado en el terminal.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.19.1<span class="release-date">2026-10-08</span></h2>
+            <ul>
+                <li>En horizontal el terminal ya no pasa por debajo de la barra de navegación, y en los bordes redondeados no se pierde nada.</li>
+                <li>Los botones de copiar siguen a la selección en vez de quedar bajo la barra de estado o la cámara frontal.</li>
+                <li>Un inicio de sesión corto se lee de inmediato: las primeras líneas empiezan debajo de la barra de título.</li>
+                <li>Una descarga ya no choca con un archivo del mismo nombre en otra carpeta, y al sobrescribir se reemplaza el correcto.</li>
+            </ul>
+        </article>
         <article class="release">
             <h2>1.19.0<span class="release-date">2026-10-02</span></h2>
             <ul>

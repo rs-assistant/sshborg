@@ -1,10 +1,14 @@
 package com.sshborg.data
 
+import android.os.Build
 import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+import androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,15 +39,19 @@ object ConnectionAuthorization {
         withContext(Dispatchers.Main.immediate) {
             val activity = activityRef?.get()?.takeUnless { it.isFinishing || it.isDestroyed || !it.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) }
                 ?: return@withContext false
-            val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            val allowsDeviceCredential = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+            val authenticators = if (allowsDeviceCredential) BIOMETRIC_STRONG or DEVICE_CREDENTIAL
+                else BIOMETRIC_STRONG
             if (BiometricManager.from(activity).canAuthenticate(authenticators) !=
                 BiometricManager.BIOMETRIC_SUCCESS) return@withContext false
 
             suspendCancellableCoroutine { continuation ->
-                val lifecycleObserver = LifecycleEventObserver { _, event ->
-                    if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
-                        if (continuation.isActive) continuation.resume(false)
+                val lifecycleObserver = object : LifecycleEventObserver {
+                    override fun onStateChanged(source: LifecycleOwner, event: Lifecycle.Event) {
+                        if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_DESTROY) {
+                            source.lifecycle.removeObserver(this)
+                            if (continuation.isActive) continuation.resume(false)
+                        }
                     }
                 }
                 activity.lifecycle.addObserver(lifecycleObserver)
@@ -67,8 +75,10 @@ object ConnectionAuthorization {
                     }
                 )
                 continuation.invokeOnCancellation {
-                    activity.lifecycle.removeObserver(lifecycleObserver)
-                    prompt.cancelAuthentication()
+                    activity.runOnUiThread {
+                        activity.lifecycle.removeObserver(lifecycleObserver)
+                        prompt.cancelAuthentication()
+                    }
                 }
                 try {
                     prompt.authenticate(
@@ -76,6 +86,11 @@ object ConnectionAuthorization {
                         .setTitle("Authorize SSH / SFTP connection")
                         .setSubtitle("Verify your identity before connecting")
                         .setAllowedAuthenticators(authenticators)
+                        .apply {
+                            if (!allowsDeviceCredential) {
+                                setNegativeButtonText(activity.getString(android.R.string.cancel))
+                            }
+                        }
                         .build()
                     )
                 } catch (_: RuntimeException) {

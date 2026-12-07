@@ -27,13 +27,15 @@
     <meta property="og:url"         content="https://sshborg.com/fr/changelog.html">
     <meta property="og:title"       content="SSHBorg – Journal des versions (Android)">
     <meta property="og:description" content="Historique des versions de SSHBorg pour Android : ce qui a changé dans chacune.">
-    <meta property="og:image"       content="https://sshborg.com/logo.png">
+    <meta property="og:image"       content="https://sshborg.com/og-image.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="627">
     <meta property="og:locale"      content="fr_FR">
     <!-- Twitter Card -->
-    <meta name="twitter:card"        content="summary">
+    <meta name="twitter:card"        content="summary_large_image">
     <meta name="twitter:title"       content="SSHBorg – Journal des versions (Android)">
     <meta name="twitter:description" content="Historique des versions de SSHBorg pour Android : ce qui a changé dans chacune.">
-    <meta name="twitter:image"       content="https://sshborg.com/logo.png">
+    <meta name="twitter:image"       content="https://sshborg.com/og-image.jpg">
     <!-- JSON-LD -->
     <script type="application/ld+json">
     {
@@ -563,6 +565,55 @@
         <a class="tab" href="changelog-ios.html">iOS</a>
     </div>
 
+        <article class="release">
+            <h2>1.23.0<span class="release-date">2026-11-28</span></h2>
+            <ul>
+                <li>Prise en charge d'OSC 52, à activer dans les réglages de l'hôte.</li>
+                <li>Meilleur historique du terminal dans les sessions mosh, autant que mosh le permet.</li>
+                <li>Dans le navigateur SFTP, appuyez sur un dossier du chemin pour y aller, ou écrivez le chemin vous-même.</li>
+                <li>La redirection de ports fait maintenant aussi -R, et un tunnel qui ne s’ouvre pas n’emporte plus la connexion.</li>
+                <li>La même police à chasse fixe partout, et non celle que choisit chaque téléphone.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.22.0<span class="release-date">2026-11-11</span></h2>
+            <ul>
+                <li>La liste des hôtes indique quand vous vous êtes connecté à chaque hôte.</li>
+                <li>Une session mosh survit à la perte du réseau le temps que vous voulez, jusqu'à un jour, et consomme moins de batterie hors contact.</li>
+                <li>La sauvegarde contient trois réglages de terminal et SFTP qui lui manquaient.</li>
+                <li>Le clavier ne reste plus affiché sur l'écran de verrouillage par code PIN.</li>
+                <li>Bibliothèques tierces mises à jour, dont un renforcement de la couche SSH.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.21.0<span class="release-date">2026-10-31</span></h2>
+            <ul>
+                <li>Prise en charge de mosh ajoutée : les connexions persistent lors d'un changement de réseau.</li>
+                <li>Modifier un hôte n'efface plus les statistiques qui servent à trier la liste.</li>
+                <li>Définir ou vérifier le code de verrouillage ne fige plus l'application sur les appareils lents.</li>
+                <li>Un serveur dont la clé d'hôte a changé le dit maintenant clairement, et accepter la nouvelle remplace celle qui était enregistrée.</li>
+                <li>Renforcement du terminal et de la gestion des fichiers.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.20.0<span class="release-date">2026-10-18</span></h2>
+            <ul>
+                <li>La prise en charge a été étendue à Android 9.</li>
+                <li>Le message qu'un serveur affiche avant la connexion apparaît désormais au-dessus de la demande de mot de passe, à lire avant de taper.</li>
+                <li>Le clavier ne s'ouvre plus tout seul : chaque session le garde comme vous l'avez laissé, ouvert ou baissé, et il n'apparaît plus sur l'écran de verrouillage.</li>
+                <li>Les clés ed25519 générées sont écrites exactement comme ssh-keygen les écrit.</li>
+                <li>Sur un téléviseur, la touche OK ouvre le clavier dans le terminal.</li>
+            </ul>
+        </article>
+        <article class="release">
+            <h2>1.19.1<span class="release-date">2026-10-08</span></h2>
+            <ul>
+                <li>En paysage le terminal ne passe plus sous la barre de navigation, et rien n'est coupé aux bords arrondis.</li>
+                <li>Les boutons de copie suivent la sélection au lieu de se placer sous la barre d'état ou la caméra frontale.</li>
+                <li>Une connexion courte se lit tout de suite : les premières lignes commencent sous la barre de titre escamotable.</li>
+                <li>Un téléchargement n'entre plus en conflit avec un fichier de même nom dans un autre dossier, et l'écrasement remplace le bon.</li>
+            </ul>
+        </article>
         <article class="release">
             <h2>1.19.0<span class="release-date">2026-10-02</span></h2>
             <ul>

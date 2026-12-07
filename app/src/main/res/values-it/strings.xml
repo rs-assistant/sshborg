@@ -53,6 +53,31 @@
     <string name="host_color_label">Colore</string>
     <string name="host_color_auto">Automatico</string>
     <string name="host_color_custom">Personalizzato</string>
+    <string name="host_mosh_label">Mosh</string>
+    <string name="host_mosh_experimental">(sperimentale)</string>
+    <string name="host_mosh_disabled_with_jump">Non disponibile con un jump host</string>
+    <string name="host_mosh_via_bastion">Terminale: Mosh fino a %1$s, poi ssh verso questo host. SFTP usa tutta la catena.</string>
+    <string name="host_jump_mosh_chain">Mosh è attivo su questo host, quindi nessuna catena. Per un bastione, togli Mosh e scegli un primo hop con Mosh.</string>
+    <string name="host_mosh_family_label">IPv4 / IPv6</string>
+    <string name="host_mosh_family_auto">Automatico</string>
+    <string name="host_mosh_family_ipv4">Preferisci IPv4</string>
+    <string name="host_mosh_family_ipv6">Preferisci IPv6</string>
+    <string name="host_mosh_family_supporting">La sessione Mosh rimane nella famiglia di indirizzi in cui è iniziata.</string>
+    <string name="host_mosh_ports_label">Porte UDP</string>
+    <string name="host_mosh_ports_placeholder">60001-60999</string>
+    <string name="host_mosh_ports_supporting">Predefinito 60001-60999. Una porta per ogni sessione aperta insieme.</string>
+    <string name="host_mosh_command_label">Comando mosh-server</string>
+    <string name="host_mosh_command_placeholder">mosh-server</string>
+    <string name="host_mosh_command_supporting">Predefinito mosh-server. Il percorso completo se non è nel PATH.</string>
+    <string name="mosh_failed_title">Mosh non è partito</string>
+    <string name="mosh_failed_not_installed">Su questo host non c’è mosh-server. Installa mosh sul server, oppure disattiva Mosh per questo host.</string>
+    <string name="mosh_failed_locale">mosh-server non parte perché il locale del server non è UTF-8. Imposta un locale UTF-8 sul server.</string>
+    <string name="mosh_failed_no_answer">mosh-server non ha risposto come dovrebbe. Qui sotto c’è quello che ha detto.</string>
+    <string name="mosh_failed_no_udp">Non è tornato niente via UDP. Probabilmente la rete fra qui e l’host blocca le porte UDP 60001-60999.</string>
+    <string name="mosh_action_carry_on">Continua con SSH</string>
+    <string name="mosh_action_leave">Esci</string>
+    <string name="terminal_no_contact_seconds">Nessun contatto da %1$d s — continuo a provare</string>
+    <string name="terminal_no_contact_minutes">Nessun contatto da %1$d min — continuo a provare</string>
     <string name="host_color_dialog_title">Colore dell\'host</string>
     <string name="host_color_remove">Rimuovi colore personalizzato</string>
 
@@ -62,6 +87,22 @@
     <string name="host_menu_files">File</string>
     <string name="host_menu_resume_files">Riprendi file (%1$d)</string>
     <string name="host_menu_new_files_session">Nuova sessione file</string>
+
+    <string name="host_last_connected">Ultima connessione: %1$s</string>
+    <string name="host_last_just_now">proprio ora</string>
+    <string name="host_last_yesterday">ieri</string>
+    <plurals name="host_last_minutes">
+        <item quantity="one">1 minuto fa</item>
+        <item quantity="other">%d minuti fa</item>
+    </plurals>
+    <plurals name="host_last_hours">
+        <item quantity="one">1 ora fa</item>
+        <item quantity="other">%d ore fa</item>
+    </plurals>
+    <plurals name="host_last_days">
+        <item quantity="one">1 giorno fa</item>
+        <item quantity="other">%d giorni fa</item>
+    </plurals>
 
     <string name="session_picker_title">%1$s — sessioni %2$s</string>
     <string name="session_picker_session_label">Sessione %1$d</string>
@@ -81,6 +122,7 @@
     <string name="host_field_username">Nome utente</string>
     <string name="host_field_port">Porta</string>
     <string name="host_section_authentication">Autenticazione</string>
+    <string name="host_section_terminal">Terminale</string>
     <string name="host_auth_ssh_key">Chiave SSH</string>
     <string name="host_auth_password">Password</string>
     <string name="host_field_password">Password</string>
@@ -89,19 +131,32 @@
     <string name="host_key_no_keys">Nessuna chiave – aggiungine una prima</string>
     <string name="host_agent_forwarding">Agent Forwarding</string>
     <string name="host_allow_legacy_ciphers">Cifrature Legacy</string>
+    <string name="host_clipboard_write">Scrittura negli appunti</string>
+    <string name="host_clipboard_write_supporting">Abilita la scrittura negli appunti con OSC 52</string>
+    <string name="terminal_clipboard_from_host">L\'host ha scritto negli appunti</string>
+    <string name="terminal_clipboard_disable">Disattiva</string>
     <string name="host_section_jump_hosts">Jump Host</string>
     <string name="host_field_jump_hosts">Jump host (-J)</string>
     <string name="host_jump_hosts_placeholder">host1:22,utente@host2:2222</string>
     <string name="host_jump_hosts_supporting">Separati da virgola: [utente@]host[:porta] — predefiniti: porta 22, stesso utente</string>
-    <string name="host_jump_mode_simple">Semplice</string>
+    <string name="host_start_mode_label">Directory iniziale</string>
+    <string name="host_jump_mode_simple">Testo</string>
     <string name="host_jump_mode_host_list">Lista host</string>
     <string name="host_jump_select_placeholder">Seleziona host…</string>
     <string name="host_jump_add">Aggiungi jump host</string>
+    <string name="host_jump_auth_key">Autenticazione con chiave</string>
+    <string name="host_jump_auth_password">Autenticazione con password</string>
     <string name="host_jump_no_password">Nessuna password salvata</string>
+    <string name="host_jump_mosh_password_unused">Password salvata ignorata</string>
     <string name="host_section_port_forwarding">Port Forwarding</string>
     <string name="host_field_port_forwarding">Regole di forwarding (-L)</string>
-    <string name="host_port_forwarding_placeholder">8080:localhost:8080\nbindAddr:8443:server:443</string>
-    <string name="host_port_forwarding_supporting">Una regola per riga: [portaLocale:hostRemoto:portaRemota] oppure [bind:portaLocale:hostRemoto:portaRemota]. Prefisso -L facoltativo.</string>
+    <string name="host_port_forwarding_placeholder">8080:localhost:8080\n-R 9000:localhost:3000</string>
+    <string name="host_port_forwarding_supporting">Una regola per riga: [indirizzo:]porta:host:portaHost. -L (predefinito) ascolta sul telefono, -R sul server. Senza indirizzo, solo loopback.</string>
+    <string name="forward_report_title">Port forwarding</string>
+    <plurals name="forward_not_opened">
+        <item quantity="one">%d tunnel non si è aperto</item>
+        <item quantity="other">%d tunnel non si sono aperti</item>
+    </plurals>
     <string name="host_section_start_directory">SFTP: Cartella iniziale</string>
     <string name="host_start_mode_last">Ultima cartella visitata</string>
     <string name="host_start_mode_fixed">Cartella fissa</string>
@@ -183,6 +238,13 @@
     <string name="settings_font_size_subtitle">Dimensione predefinita del testo del terminale (sp); il pinch la cambia nella sessione</string>
     <string name="settings_scrollback_title">Righe di scrollback</string>
     <string name="settings_scrollback_subtitle">Righe di cronologia del terminale mantenute in memoria</string>
+
+    <string name="settings_mosh_patience_title">Timeout della sessione mosh</string>
+    <string name="settings_mosh_patience_subtitle">Lato server e lato client</string>
+    <plurals name="settings_mosh_patience_hours">
+        <item quantity="one">1 ora</item>
+        <item quantity="other">%d ore</item>
+    </plurals>
     <string name="settings_history_suggestions_title">Suggerimenti dalla cronologia comandi</string>
     <string name="settings_history_suggestions_subtitle">Mostra suggerimenti dalla cronologia shell del server mentre si digita nel terminale</string>
     <string name="settings_suggestions_bar_sticky_title">Barra suggerimenti sempre visibile</string>
@@ -242,6 +304,10 @@
     <string name="sftp_upload_file_cd">Carica file</string>
     <string name="sftp_download_cd">Scarica</string>
     <string name="sftp_empty_directory">Cartella vuota</string>
+    <string name="sftp_path_edit_cd">Modifica percorso</string>
+    <string name="sftp_path_cancel_cd">Annulla</string>
+    <string name="sftp_path_go_cd">Vai a questo percorso</string>
+    <string name="sftp_not_a_directory">Non è una cartella</string>
     <string name="sftp_disconnected">Disconnesso</string>
 
     <string name="sftp_downloading_label">Download in corso:</string>
@@ -328,10 +394,15 @@
     <string name="hostkey_terminal_host">Host: %1$s</string>
     <string name="hostkey_terminal_fingerprint">Impronta digitale:</string>
     <string name="hostkey_terminal_trust_question">Ti fidi di questo host?</string>
+    <string name="hostkey_changed_title">Chiave host cambiata</string>
+    <string name="hostkey_changed_warning">Questa non è la chiave salvata per questo host.</string>
+    <string name="hostkey_changed_explain">Il server può essere stato reinstallato, oppure qualcosa sta rispondendo al suo posto. Accettando, la chiave salvata viene sostituita.</string>
+    <string name="hostkey_changed_accept">Sostituisci chiave</string>
 
     <string name="password_dialog_title">Password per %1$s</string>
     <string name="password_field_label">Password</string>
     <string name="password_auth_failed">Autenticazione fallita. Riprova.</string>
+    <string name="password_server_banner">Messaggio dal server</string>
 
     <!-- ── Root warning dialog ───────────────────────────────────────────── -->
     <string name="root_warning_title">Avviso di sicurezza</string>

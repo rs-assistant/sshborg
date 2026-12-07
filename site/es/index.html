@@ -28,13 +28,15 @@
     <meta property="og:url"         content="https://sshborg.com/es/">
     <meta property="og:title"       content="SSHBorg – Cliente SSH y SFTP para Android e iOS">
     <meta property="og:description" content="SSHBorg es un potente cliente SSH y SFTP para Android, iPhone y iPad. Gestiona tus servidores de forma segura desde tu teléfono con autenticación por clave, almacenamiento cifrado y bloqueo biométrico.">
-    <meta property="og:image"       content="https://sshborg.com/logo.png">
+    <meta property="og:image"       content="https://sshborg.com/og-image.jpg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="627">
     <meta property="og:locale"      content="es_ES">
     <!-- Twitter Card -->
-    <meta name="twitter:card"        content="summary">
+    <meta name="twitter:card"        content="summary_large_image">
     <meta name="twitter:title"       content="SSHBorg – Cliente SSH y SFTP para Android e iOS">
     <meta name="twitter:description" content="SSHBorg es un potente cliente SSH y SFTP para Android, iPhone y iPad. Gestiona tus servidores de forma segura desde tu teléfono con autenticación por clave, almacenamiento cifrado y bloqueo biométrico.">
-    <meta name="twitter:image"       content="https://sshborg.com/logo.png">
+    <meta name="twitter:image"       content="https://sshborg.com/og-image.jpg">
     <!-- JSON-LD -->
     <script type="application/ld+json">
     {
@@ -455,6 +457,13 @@
             color: var(--muted);
             line-height: 1.55;
         }
+        .feature-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 14px;
+        }
+        .feature-badges a:hover { text-shadow: 0 0 8px var(--neon-blue); }
 
         /* ── Security block ──────────────────────────────────── */
         .security-block {
@@ -535,6 +544,40 @@
             box-shadow: 0 0 16px rgba(0,255,136,0.35);
         }
         .tip-section p.support-source { margin: 26px 0 0; }
+
+        /* ── Landing on a section from the nav or the footer ──── */
+        /* The nav is sticky, so without a scroll margin the heading of the section
+           jumped to ends up behind it: that is how the support section came to look
+           as if it were not there at all. The docs pages already do this. */
+        /* --nav-h is measured by the script below, because the bar's height is not a
+           constant: the links wrap on a narrow screen, and the phone menu opens
+           inside the bar itself, where it can take half the screen. */
+        section[id], .tip-section[id] { scroll-margin-top: calc(var(--nav-h, 84px) + 12px); }
+
+        /* Arriving there it says so: two flashes in the section's own colour, and
+           then nothing — the border is there only for the flash to colour, so the
+           box does not shift while it plays, and it leaves no outline behind. */
+        .support-section { --flash: var(--neon-blue); }
+        #tip { --flash: var(--copper); }
+        .tip-section[id] { border: 1px solid transparent; }
+        .tip-section.arrived { animation: section-arrival 2.2s ease-out 1; }
+        @keyframes section-arrival {
+            0%   { border-color: transparent;  box-shadow: none;                      background: transparent; }
+            12%  { border-color: var(--flash); box-shadow: 0 0 26px -6px var(--flash); background: rgba(255,255,255,0.03); }
+            40%  { border-color: transparent;  box-shadow: none;                      background: transparent; }
+            60%  { border-color: var(--flash); box-shadow: 0 0 26px -6px var(--flash); background: rgba(255,255,255,0.03); }
+            100% { border-color: transparent;  box-shadow: none;                      background: transparent; }
+        }
+        /* Reduced motion gets one slow fade instead of two flashes, and still
+           nothing that stays. */
+        @media (prefers-reduced-motion: reduce) {
+            html { scroll-behavior: auto; }
+            .tip-section.arrived { animation: section-arrival-gentle 1.8s ease-in-out 1; }
+            @keyframes section-arrival-gentle {
+                0%, 100% { border-color: transparent;  background: transparent; }
+                45%      { border-color: var(--flash); background: rgba(255,255,255,0.03); }
+            }
+        }
 
         /* ── Footer ──────────────────────────────────────────── */
         footer {
@@ -697,7 +740,7 @@
         <span class="badge badge-green">&#10003; Sin seguimiento</span>
         <span class="badge badge-green">&#10003; Sin nube</span>
         <span class="badge badge-blue">Gratis</span>
-        <span class="badge badge-blue">Android 10+</span>
+        <span class="badge badge-blue">Android 9+</span>
         <span class="badge badge-blue">iOS 16+</span>
     </div>
     <div class="cta-wrap">
@@ -767,6 +810,15 @@
             <div class="feature-icon">&#128187;</div>
             <h3>TERMINAL SSH COMPLETO</h3>
             <p>Terminal interactivo con emulación VT100/xterm, soporte UTF-8 completo y múltiples sesiones simultáneas.</p>
+        </div>
+
+        <div class="feature-card">
+            <div class="feature-icon">&#128225;</div>
+            <h3>SESIONES MOSH</h3>
+            <p>Lleva el terminal de un host por mosh: la sesión sobrevive a un cambio de IP, al salto del Wi-Fi a la red móvil y a un teléfono que estaba dormido en el bolsillo. Probado con mosh-server 1.4.0. Experimental, se activa host por host.</p>
+            <div class="feature-badges">
+                <a href="docs.html#mosh"><span class="badge badge-blue">Mosh 1.4.0</span></a>
+            </div>
         </div>
 
         <div class="feature-card">
@@ -901,6 +953,56 @@ document.addEventListener('keydown', function(e) {
             dd.querySelector('.dl-toggle').focus();
         }
     }
+});
+
+// The flash is driven from here rather than from :target, which would play once
+// and never again for a second click on the link of the section we are already
+// in. Started by hand on a click, and on arrival from another page.
+function flashSection(el) {
+    if (!el || !el.classList.contains('tip-section')) return;
+    el.classList.remove('arrived');
+    void el.offsetWidth;
+    el.classList.add('arrived');
+}
+// The phone menu opens inside the sticky bar, so a link tapped in it has to close
+// it first: left open, the bar is half the screen and the section lands underneath.
+function closeMenu() {
+    var links = document.querySelector('.nav-links');
+    var burger = document.querySelector('.nav-hamburger');
+    if (links && links.classList.contains('open')) {
+        links.classList.remove('open');
+        if (burger) burger.setAttribute('aria-expanded', 'false');
+    }
+}
+// The bar's own height, handed to the CSS so the jump clears it whatever it is.
+function syncNavHeight() {
+    var nav = document.querySelector('nav');
+    if (nav) document.documentElement.style.setProperty('--nav-h', nav.offsetHeight + 'px');
+}
+document.addEventListener('click', function(e) {
+    var a = e.target.closest ? e.target.closest('a[href^="#"]') : null;
+    if (!a) return;
+    closeMenu();
+    syncNavHeight();          // reads the height back, so the bar is already shut
+    var id = a.getAttribute('href').slice(1);
+    if (!id) return;
+    var el = document.getElementById(id);
+    // Tapping the link of the section we are already in leaves the hash unchanged,
+    // so the browser scrolls nowhere — and closing the menu has just moved the page
+    // up by its height. Put the section back where it belongs ourselves.
+    if (el && location.hash.slice(1) === id) el.scrollIntoView();
+    flashSection(el);
+});
+syncNavHeight();
+window.addEventListener('resize', syncNavHeight);
+window.addEventListener('orientationchange', syncNavHeight);
+if (window.ResizeObserver) {
+    var navEl = document.querySelector('nav');
+    if (navEl) new ResizeObserver(syncNavHeight).observe(navEl);
+}
+window.addEventListener('load', function() {
+    syncNavHeight();
+    if (location.hash.length > 1) flashSection(document.getElementById(location.hash.slice(1)));
 });
 </script>
 </body>
