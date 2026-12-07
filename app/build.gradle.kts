@@ -36,7 +36,6 @@ android {
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
-            manifestPlaceholders["allowBackup"] = "false"
             manifestPlaceholders["appLabel"] = "SSHBorgDebug"
         }
         release {
@@ -44,7 +43,6 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            manifestPlaceholders["allowBackup"] = "false"
             manifestPlaceholders["appLabel"] = "SSHBorg"
         }
     }

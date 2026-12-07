@@ -709,7 +709,7 @@ class SftpViewModel(app: Application) : AndroidViewModel(app) {
                     return@launch
                 }
                 val worthAsking = auth !is SshAuth.Interactive || passwordAsked
-                if (isAuthFailure(err) && auth !is SshAuth.PublicKey && worthAsking) {
+                if (isAuthFailure(err) && auth !is SshAuth.HardwareKey && worthAsking) {
                     passwordRefused = true
                 } else {
                     _state.value = State.Error(
@@ -1408,13 +1408,11 @@ class SftpViewModel(app: Application) : AndroidViewModel(app) {
             .mapNotNull { hostDao.getById(it) }
     }
 
-    private suspend fun keyAuthFor(host: HostEntity): SshAuth.PublicKey? {
+    private suspend fun keyAuthFor(host: HostEntity): SshAuth.HardwareKey? {
         val id = host.keyId ?: return null
         val key = keyDao.getById(id)
-            ?: error("Selected SSH key is unavailable; re-import it before connecting")
-        val pem = KeystoreManager.getPrivateKeyPem(key)
-            ?: error("Stored SSH key is not encrypted; re-import it before connecting")
-        return SshAuth.PublicKey(pem)
+            ?: error("Selected SSH key is unavailable. Generate a replacement and update this host.")
+        return HardwareSshKeyStore.auth(key)
     }
 
     private suspend fun buildJumpAuth(host: HostEntity): SshAuth? =

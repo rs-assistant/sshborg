@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="protected_app_content" type="id" />
+    <item name="biometric_lock_content" type="id" />
+    <string name="authorize_ssh_connection">Authorize SSH or SFTP connection</string>
+    <string name="authorize_ssh_signature">Authorize SSH signature</string>
+    <string name="strong_biometric_required">Use an enrolled fingerprint or face recognized by Android as strong biometrics.</string>
+    <string name="settings_biometric_lock_required">Unlock SSHBorg with strong biometrics after the screen locks or the app goes into the background.</string>
+    <string name="settings_hardware_key_required">SSH keys are generated on this device and require biometric verification for each signature.</string>
+    <string name="keys_hardware_generate">Generate a hardware-backed ECDSA P-256 key on this device.</string>
+    <string name="keys_hardware_legacy">Legacy key. Generate a replacement, install its public key on the server, and update the host.</string>
+    <string name="keys_hardware_unavailable">Hardware-backed SSH key generation failed. Check that strong biometrics are enrolled.</string>
+</resources>

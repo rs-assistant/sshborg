@@ -12,7 +12,6 @@ import com.sshborg.data.AppPreferences
 import com.sshborg.data.MoshPatience
 import com.sshborg.data.ExtraBar
 import com.sshborg.data.ExtraBarPresets
-import com.sshborg.data.KeystoreManager
 import com.sshborg.data.db.HostEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.*
@@ -24,19 +23,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     private val sshBorgApp   = app as SshBorgApp
     private val prefs        = sshBorgApp.appPreferences
-    private val appLock      = sshBorgApp.appLockManager
-    private val keyDao       = sshBorgApp.db.sshKeyDao()
     private val hostDao      = sshBorgApp.db.hostDao()
     private val groupDao     = sshBorgApp.db.groupDao()
-
-    val lockMode: StateFlow<Int> =
-        prefs.lockMode.stateIn(
-            viewModelScope, SharingStarted.WhileSubscribed(5000),
-            com.sshborg.data.AppPreferences.LOCK_NONE,
-        )
-
-    val keystoreEncryption: StateFlow<Boolean> =
-        prefs.keystoreEncryption.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val confirmExit: StateFlow<Boolean> =
         prefs.confirmExit.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
@@ -49,9 +37,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
 
     val nightMode: StateFlow<Int> =
         prefs.nightMode.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-
-    val allowScreenshots: StateFlow<Boolean> =
-        prefs.allowScreenshots.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), false)
 
     val scrollbackLines: StateFlow<Int> =
         prefs.scrollbackLines.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 2000)
@@ -109,23 +94,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
     val extraBar: StateFlow<ExtraBar> =
         prefs.extraBar.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ExtraBarPresets.all.first())
 
-    val lockTimeoutSeconds: StateFlow<Int> =
-        prefs.lockTimeoutSeconds.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 60)
-
-    private val _isMigrating = MutableStateFlow(false)
-    val isMigrating: StateFlow<Boolean> = _isMigrating
-
-    /**
-     * True while a new PIN/passphrase is being hashed.
-     *
-     * The dialog that collects it closes before this starts — deliberately, since the secret is
-     * already in hand — so there is no dialog left to say that anything is happening, and on a
-     * slow device the wait is seconds. The screen shows it where it shows the encryption
-     * migration, which is the same kind of promise.
-     */
-    private val _savingLockSecret = MutableStateFlow(false)
-    val savingLockSecret: StateFlow<Boolean> = _savingLockSecret
-
     private val _error = MutableSharedFlow<String>(extraBufferCapacity = 1)
     val error: SharedFlow<String> = _error
 
@@ -145,31 +113,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         AppCompatDelegate.setApplicationLocales(localeList)
     }
 
-    fun setLockMode(mode: Int) {
-        viewModelScope.launch {
-            // Leaving the in-app lock discards its stored secret.
-            if (mode != com.sshborg.data.AppPreferences.LOCK_SECRET) appLock.clear()
-            prefs.setLockMode(mode)
-        }
-    }
-
-    /** Confirms the current PIN/passphrase (no throttling) before allowing a change. */
-    suspend fun checkAppLockSecret(input: CharArray): Boolean = appLock.checkSecret(input)
-
-    /** Stores a new PIN/passphrase and switches to the in-app lock mode. */
-    fun setAppLockSecret(kind: com.sshborg.data.AppLockManager.Kind, secret: CharArray) {
-        viewModelScope.launch {
-            _savingLockSecret.value = true
-            try {
-                appLock.setSecret(kind, secret)
-                secret.fill(' ')
-                prefs.setLockMode(com.sshborg.data.AppPreferences.LOCK_SECRET)
-            } finally {
-                _savingLockSecret.value = false
-            }
-        }
-    }
-
     fun setConfirmExit(enabled: Boolean) {
         viewModelScope.launch { prefs.setConfirmExit(enabled) }
     }
@@ -182,16 +125,8 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { prefs.setSftpSortDirsFirst(enabled) }
     }
 
-    fun setLockTimeoutSeconds(seconds: Int) {
-        viewModelScope.launch { prefs.setLockTimeoutSeconds(seconds) }
-    }
-
     fun setNightMode(mode: Int) {
         viewModelScope.launch { prefs.setNightMode(mode) }
-    }
-
-    fun setAllowScreenshots(enabled: Boolean) {
-        viewModelScope.launch { prefs.setAllowScreenshots(enabled) }
     }
 
     fun setScrollbackLines(lines: Int) {
@@ -238,38 +173,12 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { prefs.setExtraKeysBarPinned(enabled) }
     }
 
-    /** Encrypts all existing plain-text SSH keys and host passwords with Android Keystore. */
-    fun enableKeystoreEncryption() {
-        _isMigrating.value = true
-        viewModelScope.launch(Dispatchers.IO) {
-            runCatching {
-                keyDao.getAllOnce().forEach { key ->
-                    if (key.encryptedBlob == null && key.privateKeyPem.isNotBlank()) {
-                        val blob = KeystoreManager.encrypt(key.privateKeyPem)
-                        keyDao.upsert(key.copy(privateKeyPem = "", encryptedBlob = blob))
-                    }
-                }
-                hostDao.getAllOnce().forEach { host ->
-                    if (host.encryptedPassword == null && !host.password.isNullOrEmpty()) {
-                        val blob = KeystoreManager.encrypt(host.password)
-                        hostDao.upsert(host.copy(password = null, encryptedPassword = blob))
-                    }
-                }
-                prefs.setKeystoreEncryption(true)
-            }.onFailure { _error.tryEmit(it.message ?: getApplication<Application>().getString(R.string.error_encryption_failed)) }
-            _isMigrating.value = false
-        }
-    }
-
     fun exportHosts(uri: Uri) {
         viewModelScope.launch(Dispatchers.IO) {
             runCatching {
                 val hosts = hostDao.getAllOnce()
                 val groups = groupDao.getAllOnce()
                 val groupNameById = groups.associate { it.id to it.name }
-                // Export the key by name, not by local row id: the id is meaningless on
-                // another install, but a same-named key can be matched on import.
-                val keyLabelById = keyDao.getAllOnce().associate { it.id to it.label }
                 val groupsArr = JSONArray()
                 groups.forEach { g ->
                     groupsArr.put(JSONObject().apply {
@@ -308,7 +217,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                         h.jumpHostIdList?.let { put("jumpHostIdList", it) }
                         h.portForwardings?.let { put("portForwardings", it) }
                         h.sftpStartDir?.let { put("sftpStartDir", it) }
-                        h.keyId?.let { id -> keyLabelById[id]?.let { put("keyLabel", it) } }
                         h.groupId?.let { gid -> groupNameById[gid]?.let { put("group", it) } }
                         h.color?.let { put("color", it) }
                         // Host list order (#16): without these a restore loses the manual
@@ -372,11 +280,6 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                     return id
                 }
 
-                // Match the exported key name to a local key: an id from another install is
-                // meaningless, but a key created with the same name here can be re-linked.
-                // A missing/unknown name resolves to null, so the host simply stays keyless.
-                val keyIdByLabel = keyDao.getAllOnce().associateBy({ it.label }, { it.id })
-
                 val arr = root.getJSONArray("hosts")
                 val toImport = (0 until arr.length()).map { i ->
                     val o = arr.getJSONObject(i)
@@ -386,7 +289,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                         hostname = o.getString("hostname"),
                         port = o.optInt("port", 22),
                         username = o.getString("username"),
-                        keyId = o.optString("keyLabel").takeIf { it.isNotEmpty() }?.let { keyIdByLabel[it] },
+                        keyId = null,
                         password = null,
                         encryptedPassword = null,
                         knownHostsEntry = null,
@@ -427,10 +330,7 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                         // an existing host doesn't wipe its credentials or saved state:
                         // the password always stays, and so does local usage data (last
                         // connection, counter, manual position) — the backup only fills in
-                        // what this install has never recorded. The key link is
-                        // kept too, but a host with no key adopts a same-named key resolved
-                        // from the backup (existing.keyId ?: host.keyId) — never overwriting
-                        // one already set, and never clearing it when the backup omits the name.
+                        // what this install has never recorded.
                         //
                         // Pinned host keys are kept only while the endpoint they were pinned
                         // to is unchanged, mirroring the edit screen: a stored host key is a
@@ -440,12 +340,13 @@ class SettingsViewModel(app: Application) : AndroidViewModel(app) {
                         // or hard-fail a jump host). knownHostsEntry follows hostname+port;
                         // jumpHostKeys (simple mode) follows the jumpHosts string.
                         val keepHostKey  = existing.hostname == host.hostname && existing.port == host.port
+                        val keepCredentials = keepHostKey && existing.username == host.username
                         val keepJumpKeys = host.jumpMode == "simple" && existing.jumpHosts == host.jumpHosts
                         hostDao.upsert(host.copy(
                             id                = existing.id,
-                            keyId             = existing.keyId ?: host.keyId,
-                            password          = existing.password,
-                            encryptedPassword = existing.encryptedPassword,
+                            keyId             = existing.keyId.takeIf { keepCredentials },
+                            password          = existing.password.takeIf { keepCredentials },
+                            encryptedPassword = existing.encryptedPassword.takeIf { keepCredentials },
                             knownHostsEntry   = if (keepHostKey) existing.knownHostsEntry else null,
                             jumpHostKeys      = if (keepJumpKeys) existing.jumpHostKeys else null,
                             // Local usage data and manual position win when present; the

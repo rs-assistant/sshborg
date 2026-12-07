@@ -39,41 +39,53 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          from xml.etree import ElementTree as ET
+
           root = Path('app/src/main/kotlin/com/sshborg')
-          key_vm = (root/'ui/keys/KeysViewModel.kt').read_text()
-          host_vm = (root/'ui/hosts/AddEditHostViewModel.kt').read_text()
-          store = (root/'data/KeystoreManager.kt').read_text()
+          store = (root/'data/ssh/HardwareSshKeyStore.kt').read_text()
+          authorization = (root/'data/ConnectionAuthorization.kt').read_text()
+          keys = (root/'ui/keys/KeysViewModel.kt').read_text()
           settings = (root/'ui/settings/SettingsViewModel.kt').read_text()
-          terminal = (root/'ui/terminal/TerminalViewModel.kt').read_text()
-          sftp = (root/'ui/sftp/SftpViewModel.kt').read_text()
-          assert 'privateKeyPem = priv' not in key_vm
-          assert 'privateKeyPem = imported.pem' not in key_vm
-          assert 'else -> rawPassword to null' not in host_vm
-          assert 'entity.privateKeyPem.isNotBlank() -> entity.privateKeyPem' not in store
-          assert 'fun disableKeystoreEncryption()' not in settings
-          for vm in (terminal, sftp):
+          assert 'setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)' in store
+          assert 'info.isUserAuthenticationRequirementEnforcedBySecureHardware' in store
+          assert 'BiometricPrompt.CryptoObject(signature)' in authorization
+          assert 'DEVICE_CREDENTIAL' not in authorization
+          assert 'HardwareSshKeyStore.generate(label)' in keys
+          assert 'importPrivateKey(' not in keys
+          backup = settings[settings.index('fun exportHosts'):settings.index('fun importHosts')]
+          for field in ('keyLabel', 'signingKeyAlias', 'privateKeyPem', 'encryptedBlob', 'encryptedPassword'):
+              assert field not in backup
+          for view_model in ('ui/terminal/TerminalViewModel.kt', 'ui/sftp/SftpViewModel.kt'):
+              vm = (root/view_model).read_text()
               assert 'ConnectionAuthorization.requireFreshAuthentication()' in vm
-              assert 'SshAuth.Password(host.password)' not in vm
-          print('PASS: static credential policy checks')
+              assert 'HardwareSshKeyStore.auth(key)' in vm
+              assert 'getPrivateKeyPem' not in vm
+          rules = Path('app/src/main/res/xml')
+          for section in ET.parse(rules/'data_extraction_rules.xml').getroot():
+              for domain in ('database', 'device_database'):
+                  assert section.find(f'exclude[@domain="{domain}"][@path="."]') is not None
+          print('PASS: static credential and backup policy checks')
           PY
       - name: Run JVM unit tests
         run: ./gradlew --no-daemon testDebugUnitTest
       - name: Compile debug APK
-        run: ./gradlew --no-daemon assembleDebug
-      - name: Inspect merged debug manifest
+        run: ./gradlew --no-daemon assembleDebug processReleaseManifest assembleDebugAndroidTest
+      - name: Inspect merged Android backup policy
         run: |
           python3 - <<'PY'
-          import glob, pathlib, sys
-          paths = glob.glob('app/build/intermediates/merged_manifests/debug/**/AndroidManifest.xml', recursive=True)
-          if not paths:
-              sys.exit('Missing merged debug manifest')
+          from pathlib import Path
           from xml.etree import ElementTree as ET
+
           ns = '{http://schemas.android.com/apk/res/android}'
-          root = ET.parse(paths[0]).getroot()
-          app = root.find('application')
-          if app is None or app.get(ns + 'allowBackup') != 'false':
-              sys.exit('FAIL: debug Android backup is not disabled')
-          print('PASS: debug allowBackup=false')
+          for variant in ('debug', 'release'):
+              manifests = list(Path(f'app/build/intermediates/merged_manifests/{variant}').rglob('AndroidManifest.xml'))
+              assert manifests, variant
+              for manifest in manifests:
+                  app = ET.parse(manifest).getroot().find('application')
+                  assert app.get(ns + 'allowBackup') == 'false', manifest
+                  assert app.get(ns + 'fullBackupContent') == '@xml/backup_rules', manifest
+                  assert app.get(ns + 'dataExtractionRules') == '@xml/data_extraction_rules', manifest
+          print('PASS: debug and release exclude Android backup and device transfer')
           PY
       - name: Record debug APK SHA-256
         run: sha256sum app/build/outputs/apk/debug/app-debug.apk | tee app/build/outputs/apk/debug/SHA256SUMS

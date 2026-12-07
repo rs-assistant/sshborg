@@ -433,8 +433,8 @@ class AppPreferences(private val context: Context) {
      *   [Keys.LOCK_FAILED_ATTEMPTS], [Keys.LOCK_LOCKOUT_UNTIL]. The backup is a plain file the
      *   person moves about: a PIN's hash and salt have no business in it, and restoring a lock —
      *   or a lockout — onto a device whose owner cannot answer it would lock them out of their own
-     *   hosts. The lock is set up again where it is wanted. [Keys.LOCK_TIMEOUT_SECONDS] does
-     *   travel, since on its own it unlocks nothing;
+     *   hosts. Legacy lock timing and screenshot preferences are also excluded because the
+     *   biometric gate and protected window are mandatory;
      * - **what is bound to this device** — [Keys.KEYSTORE_ENCRYPTION], because the Keystore key it
      *   names cannot leave the phone it was made on, so the flag would arrive pointing at nothing;
      * - **answers the person has given once** — [Keys.ROOT_WARNING_ACKNOWLEDGED],
@@ -446,10 +446,8 @@ class AppPreferences(private val context: Context) {
         val p = context.dataStore.data.first()
         return JSONObject().apply {
             put("confirm_exit",           p[Keys.CONFIRM_EXIT] ?: false)
-            put("lock_timeout_seconds",   p[Keys.LOCK_TIMEOUT_SECONDS] ?: 60)
             put("invert_terminal_scroll", p[Keys.INVERT_TERMINAL_SCROLL] ?: false)
             put("night_mode",             p[Keys.NIGHT_MODE] ?: AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM)
-            put("allow_screenshots",      p[Keys.ALLOW_SCREENSHOTS] ?: false)
             put("scrollback_lines",       p[Keys.SCROLLBACK_LINES] ?: 2000)
             put("mosh_session_minutes",   p[Keys.MOSH_SESSION_MINUTES] ?: MoshPatience.DEFAULT_MINUTES)
             put("terminal_font_size",     p[Keys.TERMINAL_FONT_SIZE] ?: DEFAULT_TERMINAL_FONT_SIZE)
@@ -474,10 +472,8 @@ class AppPreferences(private val context: Context) {
     suspend fun importSettingsJson(obj: JSONObject) {
         context.dataStore.edit { p ->
             if (obj.has("confirm_exit"))           p[Keys.CONFIRM_EXIT] = obj.getBoolean("confirm_exit")
-            if (obj.has("lock_timeout_seconds"))   p[Keys.LOCK_TIMEOUT_SECONDS] = obj.getInt("lock_timeout_seconds").coerceAtLeast(0)
             if (obj.has("invert_terminal_scroll")) p[Keys.INVERT_TERMINAL_SCROLL] = obj.getBoolean("invert_terminal_scroll")
             if (obj.has("night_mode"))             p[Keys.NIGHT_MODE] = obj.getInt("night_mode")
-            if (obj.has("allow_screenshots"))      p[Keys.ALLOW_SCREENSHOTS] = obj.getBoolean("allow_screenshots")
             if (obj.has("scrollback_lines"))       p[Keys.SCROLLBACK_LINES] = saneScrollback(obj.getInt("scrollback_lines"))
             if (obj.has("mosh_session_minutes"))   p[Keys.MOSH_SESSION_MINUTES] = MoshPatience.serverMinutes(obj.getInt("mosh_session_minutes"))
             if (obj.has("terminal_font_size"))     p[Keys.TERMINAL_FONT_SIZE] = obj.getInt("terminal_font_size").coerceIn(MIN_TERMINAL_FONT_SIZE, MAX_TERMINAL_FONT_SIZE)

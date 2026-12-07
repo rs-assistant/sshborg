@@ -90,7 +90,7 @@ class MigrationTest {
 
         // Runs every migration the app ships and then holds the result against the schema the
         // entities describe. Anything the migration forgot fails here.
-        val migrated = helper.runMigrationsAndValidate(NAME, 16, true, *AppDatabase.MIGRATIONS)
+        val migrated = helper.runMigrationsAndValidate(NAME, 17, true, *AppDatabase.MIGRATIONS)
 
         migrated.query(
             "SELECT label, hostname, port, position, connectCount, mosh, moshFamily, moshPorts, " +
@@ -124,10 +124,11 @@ class MigrationTest {
             assertEquals(42, it.getInt(1))
             assertTrue("a group's position should start unset too", it.isNull(2))
         }
-        migrated.query("SELECT label, publicKey FROM ssh_keys").use {
+        migrated.query("SELECT label, publicKey, signingKeyAlias FROM ssh_keys").use {
             assertTrue("the key did not survive the upgrade", it.moveToFirst())
             assertEquals("la chiave", it.getString(0))
             assertEquals("ssh-ed25519 AAAA", it.getString(1))
+            assertTrue("a legacy key must not acquire a hardware alias", it.isNull(2))
         }
     }
 

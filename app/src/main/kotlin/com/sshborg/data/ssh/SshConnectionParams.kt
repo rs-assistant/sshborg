@@ -125,6 +125,10 @@ data class SshConnectionParams(
 sealed interface SshAuth {
     data class Password(val password: String) : SshAuth
     data class PublicKey(val privateKeyPem: String, val passphrase: String? = null) : SshAuth
+    class HardwareKey internal constructor(
+        internal val publicKey: ByteArray,
+        internal val sign: suspend (hostname: String, data: ByteArray) -> ByteArray,
+    ) : SshAuth
 
     /**
      * No password in hand: it is asked for during the connection, at the moment the server asks

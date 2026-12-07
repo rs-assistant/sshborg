@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="authorize_ssh_connection">驗證 SSH 或 SFTP 連線</string>
+    <string name="authorize_ssh_signature">驗證 SSH 簽章</string>
+    <string name="strong_biometric_required">請使用已登錄且符合 Android 強生物辨識標準的指紋或臉部辨識。</string>
+    <string name="settings_biometric_lock_required">鎖屏或將 SSHBorg 切到背景後，請用強生物辨識解鎖。</string>
+    <string name="settings_hardware_key_required">SSH 金鑰在這部裝置上產生，每次簽章都需要生物辨識。</string>
+    <string name="keys_hardware_generate">在這部裝置上產生由硬體保護的 ECDSA P-256 金鑰。</string>
+    <string name="keys_hardware_legacy">舊版金鑰。請產生替代金鑰，將公鑰加到伺服器，再更新主機設定。</string>
+    <string name="keys_hardware_unavailable">無法產生由硬體保護的 SSH 金鑰。請確認已登錄強生物辨識。</string>
+</resources>

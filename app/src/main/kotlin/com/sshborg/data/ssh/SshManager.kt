@@ -9,6 +9,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -174,6 +175,26 @@ object SshManager {
             }
         }
 
+        fun addIdentity(jsch: JSch, auth: SshAuth, hostname: String) {
+            when (auth) {
+                is SshAuth.PublicKey -> jsch.addIdentity(
+                    "key", auth.privateKeyPem.toByteArray(), null, auth.passphrase?.toByteArray(),
+                )
+                is SshAuth.HardwareKey -> jsch.addIdentity(
+                    HardwareSshIdentity(auth.publicKey) { data ->
+                        waitingForUser = true
+                        try {
+                            runBlocking { auth.sign(hostname, data) }
+                        } finally {
+                            waitingForUser = false
+                        }
+                    },
+                    null,
+                )
+                else -> Unit
+            }
+        }
+
         @Synchronized fun track(session: Session) {
             if (aborted) runCatching { session.disconnect() } else sessions.add(session)
         }
@@ -305,7 +326,7 @@ object SshManager {
         val channel = session.openChannel("shell") as ChannelShell
         channel.setPtyType(termType)
         channel.setPtySize(columns, rows, columns * 8, rows * 16)
-        channel.setAgentForwarding(params.agentForwarding)
+        channel.setAgentForwarding(params.agentForwarding && params.auth !is SshAuth.HardwareKey)
 
         // Stdout: initialise JSch's internal pipe BEFORE connecting so no bytes are lost.
         val channelInput = channel.inputStream
@@ -399,14 +420,7 @@ object SshManager {
             val jumpAuth = jump.auth ?: params.auth
 
             val jumpJsch = JSch()
-            if (jumpAuth is SshAuth.PublicKey) {
-                jumpJsch.addIdentity(
-                    "key",
-                    jumpAuth.privateKeyPem.toByteArray(),
-                    null,
-                    jumpAuth.passphrase?.toByteArray(),
-                )
-            }
+            guard.addIdentity(jumpJsch, jumpAuth, jump.host)
             if (!jump.knownHostsEntry.isNullOrBlank()) {
                 jumpJsch.setKnownHosts(ByteArrayInputStream(jump.knownHostsEntry.toByteArray()))
             }
@@ -468,7 +482,7 @@ object SshManager {
                 // the key that was saved, and replaces that key only if the person says so.
                 setProperty("StrictHostKeyChecking", "ask")
                 setProperty("PreferredAuthentications", when (jumpAuth) {
-                    is SshAuth.PublicKey -> "publickey"
+                    is SshAuth.PublicKey, is SshAuth.HardwareKey -> "publickey"
                     is SshAuth.Password, SshAuth.Interactive -> "password,keyboard-interactive"
                 })
                 setProperty("HashKnownHosts", "no")
@@ -483,7 +497,11 @@ object SshManager {
             // the target session below.
             guard.at(if (proxy == null) "connecting to jump host ${hop + 1}"
                      else "connecting to jump host ${hop + 1} through the previous hop")
-            jumpSession.connect(20_000)
+            try {
+                jumpSession.connect(20_000)
+            } finally {
+                if (jumpAuth is SshAuth.HardwareKey) jumpJsch.removeAllIdentity()
+            }
 
             // Collect the hop's key unless it is already the pinned one: nothing pinned, a
             // second algorithm, or a key the person has just accepted in place of the old one.
@@ -508,14 +526,7 @@ object SshManager {
         // ── 2. Connect the real target session (possibly through the jump chain) ──
         val jsch = JSch()
 
-        if (params.auth is SshAuth.PublicKey) {
-            jsch.addIdentity(
-                "key",
-                params.auth.privateKeyPem.toByteArray(),
-                null,
-                params.auth.passphrase?.toByteArray(),
-            )
-        }
+        guard.addIdentity(jsch, params.auth, params.hostname)
 
         if (!params.knownHostsEntry.isNullOrBlank()) {
             jsch.setKnownHosts(ByteArrayInputStream(params.knownHostsEntry.toByteArray()))
@@ -597,7 +608,7 @@ object SshManager {
         val config = Properties().apply {
             setProperty("StrictHostKeyChecking", "ask")
             setProperty("PreferredAuthentications", when (params.auth) {
-                is SshAuth.PublicKey -> "publickey"
+                is SshAuth.PublicKey, is SshAuth.HardwareKey -> "publickey"
                 is SshAuth.Password, SshAuth.Interactive -> "password,keyboard-interactive"
             })
             setProperty("HashKnownHosts", "no")
@@ -620,7 +631,7 @@ object SshManager {
 
         // Bug in JSch mwiede 0.2.19: ChannelSession.setAgentForwarding(true) sets only the
         // channel-level flag but never sets Session.agent_forwarding. Fix via reflection.
-        if (params.agentForwarding) {
+        if (params.agentForwarding && params.auth !is SshAuth.HardwareKey) {
             try {
                 val f = session.javaClass.getDeclaredField("agent_forwarding")
                 f.isAccessible = true
@@ -630,7 +641,11 @@ object SshManager {
 
         guard.at(if (proxy == null) "connecting to the host"
                  else "connecting to the host through the jump chain")
-        session.connect(20_000)
+        try {
+            session.connect(20_000)
+        } finally {
+            if (params.auth is SshAuth.HardwareKey) jsch.removeAllIdentity()
+        }
         // Deliberately no setTimeout(0) here. JSch drives its keepalive entirely off the socket
         // read timeout: the reader thread takes a SocketTimeoutException, sends a probe, and
         // gives up after serverAliveCountMax of them. connect() leaves that timeout at exactly

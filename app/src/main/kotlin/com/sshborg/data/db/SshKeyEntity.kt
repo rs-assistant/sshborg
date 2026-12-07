@@ -9,15 +9,12 @@ data class SshKeyEntity(
     val label: String,
     /** Key type: RSA, ECDSA, ED25519 */
     val keyType: String,
-    /**
-     * Plain-text PEM private key, never encrypted with a passphrase: an imported key is unlocked
-     * once at import and stored unlocked, so nothing has to keep the passphrase. Empty string
-     * when [encryptedBlob] is set. Use [com.sshborg.data.KeystoreManager.getPrivateKeyPem].
-     */
+    /** Legacy private material, retained until the user deletes the old record. */
     val privateKeyPem: String = "",
     /** OpenSSH public key string (e.g. "ssh-ed25519 AAAA...") */
     val publicKey: String,
     val createdAt: Long = System.currentTimeMillis(),
-    /** AES-GCM blob (Base64 IV||ciphertext) set when Keystore encryption is enabled. */
+    /** Legacy encrypted private material. Hardware keys leave this field empty. */
     val encryptedBlob: String? = null,
+    val signingKeyAlias: String? = null,
 )

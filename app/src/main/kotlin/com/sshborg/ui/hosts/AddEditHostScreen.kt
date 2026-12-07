@@ -65,7 +65,8 @@ fun AddEditHostScreen(
     val jumpMode by vm.jumpMode.collectAsState()
     val jumpHostIds by vm.jumpHostIds.collectAsState()
     val availableJumpHosts by vm.availableJumpHosts.collectAsState()
-    val keys by vm.keys.collectAsState()
+    val storedKeys by vm.keys.collectAsState()
+    val keys = storedKeys.filter { it.signingKeyAlias != null }
     val password by vm.password.collectAsState()
     val sftpStartMode by vm.sftpStartMode.collectAsState()
     val sftpStartDir by vm.sftpStartDir.collectAsState()

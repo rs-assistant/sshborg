@@ -25,41 +25,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.sshborg.BiometricHelper
 import com.sshborg.BuildConfig
 import com.sshborg.R
 import com.sshborg.data.AppPreferences
 import com.sshborg.data.MoshPatience
-import com.sshborg.isTelevision
 import com.sshborg.isTouchless
 import com.sshborg.ui.common.FocusOutlinedButton
 import com.sshborg.ui.common.SettingSelect
 import com.sshborg.ui.common.TvSelectField
 import com.sshborg.ui.common.TvTapField
-import com.sshborg.ui.lock.ConfirmSecretDialog
 import com.sshborg.ui.terminal.extraBarName
-import com.sshborg.ui.lock.LockSecretDialog
-
-private val TIMEOUT_OPTIONS = listOf(
-    0     to R.string.timeout_immediately,
-    30    to R.string.timeout_30_seconds,
-    60    to R.string.timeout_1_minute,
-    180   to R.string.timeout_3_minutes,
-    300   to R.string.timeout_5_minutes,
-    900   to R.string.timeout_15_minutes,
-    1800  to R.string.timeout_30_minutes,
-    3600  to R.string.timeout_1_hour,
-    14400 to R.string.timeout_4_hours,
-)
-
-// App-lock modes offered in the dropdown, in display order. "None" is always
-// available; the two authentication modes need a device secure lock present.
-private val LOCK_MODE_OPTIONS = listOf(
-    AppPreferences.LOCK_NONE      to R.string.settings_lock_mode_none,
-    AppPreferences.LOCK_BIOMETRIC to R.string.settings_lock_mode_biometric,
-    AppPreferences.LOCK_DEVICE    to R.string.settings_lock_mode_device,
-    AppPreferences.LOCK_SECRET    to R.string.settings_lock_mode_pin,
-)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,9 +45,6 @@ fun SettingsScreen(
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
-    val lockMode              by vm.lockMode.collectAsState()
-    val lockTimeoutSeconds    by vm.lockTimeoutSeconds.collectAsState()
-    val keystoreEncryption    by vm.keystoreEncryption.collectAsState()
     val confirmExit           by vm.confirmExit.collectAsState()
     val invertTerminalScroll  by vm.invertTerminalScroll.collectAsState()
     val sftpSortDirsFirst     by vm.sftpSortDirsFirst.collectAsState()
@@ -86,10 +58,7 @@ fun SettingsScreen(
     val extraKeysBarPinned    by vm.extraKeysBarPinned.collectAsState()
     val extraBar              by vm.extraBar.collectAsState()
     val hostSortMode          by vm.hostSortMode.collectAsState()
-    val isMigrating           by vm.isMigrating.collectAsState()
-    val savingLockSecret      by vm.savingLockSecret.collectAsState()
     val nightMode             by vm.nightMode.collectAsState()
-    val allowScreenshots      by vm.allowScreenshots.collectAsState()
     val scrollbackLines       by vm.scrollbackLines.collectAsState()
     val moshSessionMinutes    by vm.moshSessionMinutes.collectAsState()
     val terminalFontSize      by vm.terminalFontSize.collectAsState()
@@ -106,30 +75,15 @@ fun SettingsScreen(
         vm.message.collect { snackbarHostState.showSnackbar(it, duration = SnackbarDuration.Short) }
     }
 
-    var showEnableEncryptionDialog by remember { mutableStateOf(false) }
-    var lockModeMenuExpanded by remember { mutableStateOf(false) }
-    var showLockDisclaimer by remember { mutableStateOf(false) }
-    var showLockSecretDialog by remember { mutableStateOf(false) }
-    var lockDialogIsChange by remember { mutableStateOf(false) }
-    var showConfirmCurrent by remember { mutableStateOf(false) }
-    var pendingLockMode by remember { mutableStateOf<Int?>(null) }
     var scrollbackText by remember(scrollbackLines) { mutableStateOf(scrollbackLines.toString()) }
     var fontSizeText by remember(terminalFontSize) { mutableStateOf(terminalFontSize.toString()) }
     var currentLocaleTag by remember { mutableStateOf(vm.currentLocaleTag) }
 
-    val biometricAvailable = remember { BiometricHelper.canAuthenticate(context) }
-    val isTv = remember { isTelevision(context) }
     // On touchless devices (TV/D-pad) the inline numeric fields would trap the focus behind
     // the on-screen keyboard, so there they become "tap to edit" fields (saved on close).
     val touchless = remember { isTouchless(context) }
 
     // Map seconds to string resource id, then resolve the label
-    val currentTimeoutResId = TIMEOUT_OPTIONS.find { it.first == lockTimeoutSeconds }?.second
-    val currentTimeoutLabel = if (currentTimeoutResId != null)
-        stringResource(currentTimeoutResId)
-    else
-        stringResource(R.string.settings_lock_timeout_fallback, lockTimeoutSeconds)
-
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -546,193 +500,14 @@ fun SettingsScreen(
             )
 
             // App lock
-            val currentLockLabel = stringResource(
-                LOCK_MODE_OPTIONS.find { it.first == lockMode }?.second
-                    ?: R.string.settings_lock_mode_none
-            )
             ListItem(
                 headlineContent = { Text(stringResource(R.string.settings_app_lock_title)) },
-                supportingContent = {
-                    Text(
-                        if (biometricAvailable)
-                            stringResource(R.string.settings_biometric_available)
-                        else
-                            stringResource(R.string.settings_biometric_unavailable)
-                    )
-                },
-                trailingContent = {
-                    // Item list shared by the touch dropdown and the touchless picker.
-                    val lockItems: @Composable (dismiss: () -> Unit) -> Unit = { dismiss ->
-                        // Biometric/device modes need a device secure lock and are filtered
-                        // out entirely on a TV, where they don't work; None and the in-app
-                        // PIN/passphrase are always offered.
-                        val lockOptions = if (isTv)
-                            LOCK_MODE_OPTIONS.filter {
-                                it.first == AppPreferences.LOCK_NONE || it.first == AppPreferences.LOCK_SECRET
-                            }
-                        else LOCK_MODE_OPTIONS
-                        lockOptions.forEach { (mode, labelResId) ->
-                            val enabled = mode == AppPreferences.LOCK_NONE ||
-                                mode == AppPreferences.LOCK_SECRET || biometricAvailable
-                            DropdownMenuItem(
-                                text = { Text(stringResource(labelResId)) },
-                                enabled = enabled,
-                                onClick = {
-                                    dismiss()
-                                    when {
-                                        mode == lockMode -> Unit  // already the active mode
-                                        // Leaving the in-app lock needs the current secret.
-                                        lockMode == AppPreferences.LOCK_SECRET -> {
-                                            pendingLockMode = mode
-                                            showConfirmCurrent = true
-                                        }
-                                        // Enabling it: warn about no-recovery, then capture it.
-                                        mode == AppPreferences.LOCK_SECRET -> showLockDisclaimer = true
-                                        else -> vm.setLockMode(mode)
-                                    }
-                                },
-                            )
-                        }
-                    }
-                    if (savingLockSecret) {
-                        // Hashing the new secret, which the dialog handed over on its way out.
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                    } else if (touchless) {
-                        TvSelectField(
-                            label = stringResource(R.string.settings_app_lock_title),
-                            valueText = currentLockLabel,
-                            modifier = Modifier.width(160.dp),
-                            showLabel = false,
-                            menuItems = lockItems,
-                        )
-                    } else {
-                        ExposedDropdownMenuBox(
-                            expanded = lockModeMenuExpanded,
-                            onExpandedChange = { lockModeMenuExpanded = it },
-                        ) {
-                            OutlinedTextField(
-                                value = currentLockLabel,
-                                onValueChange = {},
-                                readOnly = true,
-                                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(lockModeMenuExpanded) },
-                                modifier = Modifier
-                                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
-                                    .width(160.dp),
-                                colors = ExposedDropdownMenuDefaults.outlinedTextFieldColors(),
-                                singleLine = true,
-                            )
-                            ExposedDropdownMenu(
-                                expanded = lockModeMenuExpanded,
-                                onDismissRequest = { lockModeMenuExpanded = false },
-                            ) {
-                                lockItems { lockModeMenuExpanded = false }
-                            }
-                        }
-                    }
-                },
+                supportingContent = { Text(stringResource(R.string.settings_biometric_lock_required)) },
             )
-
-            // Change the stored PIN/passphrase (only while that mode is active).
-            if (lockMode == AppPreferences.LOCK_SECRET) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_change_secret)) },
-                    trailingContent = {
-                        FocusOutlinedButton(onClick = { lockDialogIsChange = true; showLockSecretDialog = true }) {
-                            Text(stringResource(R.string.action_change))
-                        }
-                    },
-                )
-            }
-
-            if (showLockDisclaimer) {
-                AlertDialog(
-                    onDismissRequest = { showLockDisclaimer = false },
-                    title = { Text(stringResource(R.string.lock_disclaimer_title)) },
-                    text  = { Text(stringResource(R.string.lock_disclaimer_body)) },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            showLockDisclaimer = false
-                            lockDialogIsChange = false
-                            showLockSecretDialog = true
-                        }) { Text(stringResource(R.string.lock_disclaimer_continue)) }
-                    },
-                    dismissButton = {
-                        TextButton(onClick = { showLockDisclaimer = false }) {
-                            Text(stringResource(R.string.action_cancel))
-                        }
-                    },
-                )
-            }
-
-            if (showConfirmCurrent) {
-                ConfirmSecretDialog(
-                    onDismiss = { showConfirmCurrent = false; pendingLockMode = null },
-                    verify = { vm.checkAppLockSecret(it) },
-                    onVerified = {
-                        pendingLockMode?.let { vm.setLockMode(it) }
-                        showConfirmCurrent = false
-                        pendingLockMode = null
-                    },
-                )
-            }
-
-            if (showLockSecretDialog) {
-                LockSecretDialog(
-                    onDismiss = { showLockSecretDialog = false; lockDialogIsChange = false },
-                    onConfirm = { kind, secret ->
-                        vm.setAppLockSecret(kind, secret)
-                        showLockSecretDialog = false
-                        lockDialogIsChange = false
-                    },
-                    verifyCurrent = if (lockDialogIsChange) ({ vm.checkAppLockSecret(it) }) else null,
-                )
-            }
-
-            // Lock timeout — only shown when a lock is enabled
-            if (lockMode != AppPreferences.LOCK_NONE) {
-                ListItem(
-                    headlineContent = { Text(stringResource(R.string.settings_lock_after_title)) },
-                    supportingContent = { Text(stringResource(R.string.settings_lock_after_subtitle)) },
-                    trailingContent = {
-                        SettingSelect(
-                            label = stringResource(R.string.settings_lock_after_title),
-                            selected = lockTimeoutSeconds,
-                            options = TIMEOUT_OPTIONS.map { (seconds, resId) -> seconds to stringResource(resId) },
-                            onSelect = { vm.setLockTimeoutSeconds(it) },
-                            touchless = touchless,
-                            width = 160.dp,
-                        )
-                    },
-                )
-            }
-
-            HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
-
-            // Keystore encryption
             ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_allow_screenshots_title)) },
-                supportingContent = { Text(stringResource(R.string.settings_allow_screenshots_subtitle)) },
-                trailingContent = {
-                    Switch(
-                        checked = allowScreenshots,
-                        onCheckedChange = { vm.setAllowScreenshots(it) },
-                    )
-                },
+                headlineContent = { Text(stringResource(R.string.keys_title)) },
+                supportingContent = { Text(stringResource(R.string.settings_hardware_key_required)) },
             )
-
-            ListItem(
-                headlineContent = { Text(stringResource(R.string.settings_encrypt_title)) },
-                supportingContent = { Text(stringResource(R.string.settings_encrypt_subtitle)) },
-                trailingContent = {
-                    if (isMigrating) {
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                    } else {
-                        // Hardened: encryption cannot be disabled in settings.
-                        Text("Required", style = MaterialTheme.typography.labelMedium)
-                    }
-                },
-            )
-
             HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
 
             // ── Backup section ────────────────────────────────────────────────
@@ -804,23 +579,5 @@ fun SettingsScreen(
         }
     }
 
-    if (showEnableEncryptionDialog) {
-        AlertDialog(
-            onDismissRequest = { showEnableEncryptionDialog = false },
-            title = { Text(stringResource(R.string.settings_encrypt_dialog_title)) },
-            text  = { Text(stringResource(R.string.settings_encrypt_dialog_body)) },
-            confirmButton = {
-                FocusOutlinedButton(onClick = {
-                    showEnableEncryptionDialog = false
-                    vm.enableKeystoreEncryption()
-                }) { Text(stringResource(R.string.action_enable)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showEnableEncryptionDialog = false }) {
-                    Text(stringResource(R.string.action_cancel))
-                }
-            },
-        )
-    }
 }
 

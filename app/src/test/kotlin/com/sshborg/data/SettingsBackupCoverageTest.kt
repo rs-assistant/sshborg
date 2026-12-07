@@ -28,6 +28,9 @@ class SettingsBackupCoverageTest {
     private val leftOutOnPurpose = setOf(
         "biometric_lock",
         "lock_mode",
+        // The hardened app locks immediately and keeps the window protected.
+        "lock_timeout_seconds",
+        "allow_screenshots",
         "lock_secret_kind",
         "lock_secret_salt",
         "lock_secret_hash",

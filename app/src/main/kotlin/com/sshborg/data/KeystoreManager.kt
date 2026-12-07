@@ -2,7 +2,6 @@ package com.sshborg.data
 
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
-import com.sshborg.data.db.SshKeyEntity
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -81,18 +80,5 @@ object KeystoreManager {
         val cipher = Cipher.getInstance(ALGORITHM)
         cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
         return String(cipher.doFinal(ciphertext), Charsets.UTF_8)
-    }
-
-    /**
-     * Returns the plain-text PEM for [entity], decrypting from [encryptedBlob] if present,
-     * Never uses the legacy plaintext field. Returns null for legacy records that
-     * have no encrypted blob; decryption errors are propagated to the caller.
-     */
-    fun getPrivateKeyPem(entity: SshKeyEntity): String? {
-        val blob = entity.encryptedBlob
-        // Hardened: legacy plaintext keys must be re-imported or migrated explicitly.
-        // Never silently use unencrypted private-key material.
-        if (blob == null) return null
-        return decrypt(blob)
     }
 }

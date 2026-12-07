@@ -11,14 +11,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import com.sshborg.R
-import com.sshborg.data.AppPreferences
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavHostController
 import androidx.navigation.navArgument
 import com.sshborg.service.SessionManager
 import com.sshborg.service.SshForegroundService
@@ -53,8 +51,7 @@ sealed class Screen(val route: String) {
 }
 
 @Composable
-fun AppNavigation() {
-    val navController = rememberNavController()
+fun AppNavigation(navController: NavHostController) {
     val context = LocalContext.current
     val app = context.applicationContext as SshBorgApp
     val sessionManager = app.sessionManager
@@ -110,40 +107,6 @@ fun AppNavigation() {
                     showRootWarning = false
                     scope.launch { app.appPreferences.setRootWarningAcknowledged() }
                 }) { Text(stringResource(R.string.action_i_understand)) }
-            },
-        )
-    }
-
-    // Delayed security reminder (shown if the app lock or keystore encryption is not enabled).
-    // Same dialog on every device — only the wording differs on a TV, where the remote-access
-    // risk is the point. Key on showPrivacyDialog so it waits until privacy is accepted.
-    val isTv = remember { isTelevision(context) }
-    var showSecurityReminder by remember { mutableStateOf(false) }
-    LaunchedEffect(showPrivacyDialog) {
-        if (showPrivacyDialog) return@LaunchedEffect
-        delay(1500L)
-        val dismissed  = app.appPreferences.securityReminderDismissed.first()
-        if (!dismissed) {
-            val locked   = app.appPreferences.lockMode.first() != AppPreferences.LOCK_NONE
-            val keystore = app.appPreferences.keystoreEncryption.first()
-            if (!locked || !keystore) showSecurityReminder = true
-        }
-    }
-    if (showSecurityReminder) {
-        AlertDialog(
-            onDismissRequest = { showSecurityReminder = false },
-            title = { Text(stringResource(if (isTv) R.string.tv_lock_nudge_title else R.string.security_reminder_title)) },
-            text  = { Text(stringResource(if (isTv) R.string.tv_lock_nudge_body else R.string.security_reminder_body)) },
-            confirmButton = {
-                TextButton(onClick = {
-                    showSecurityReminder = false
-                    scope.launch { app.appPreferences.setSecurityReminderDismissed() }
-                }) { Text(stringResource(R.string.action_dont_show_again)) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSecurityReminder = false }) {
-                    Text(stringResource(R.string.action_remind_later))
-                }
             },
         )
     }

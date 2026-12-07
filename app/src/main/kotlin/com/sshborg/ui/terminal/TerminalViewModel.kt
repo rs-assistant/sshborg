@@ -681,7 +681,7 @@ class TerminalViewModel(app: Application) : AndroidViewModel(app) {
                 // the server has to say in front of it. Only when this attempt did ask, or had
                 // something saved to try: otherwise there is nobody to ask and nothing changes.
                 val worthAsking = auth !is SshAuth.Interactive || passwordAsked
-                if (isAuthFailure(err) && auth !is SshAuth.PublicKey && worthAsking) {
+                if (isAuthFailure(err) && auth !is SshAuth.HardwareKey && worthAsking) {
                     passwordRefused = true
                 } else {
                     val summary = err?.message?.takeIf { it.isNotBlank() }
@@ -709,13 +709,11 @@ class TerminalViewModel(app: Application) : AndroidViewModel(app) {
             .mapNotNull { hostDao.getById(it) }
     }
 
-    private suspend fun keyAuthFor(host: HostEntity): SshAuth.PublicKey? {
+    private suspend fun keyAuthFor(host: HostEntity): SshAuth.HardwareKey? {
         val id = host.keyId ?: return null
         val key = keyDao.getById(id)
-            ?: error("Selected SSH key is unavailable; re-import it before connecting")
-        val pem = KeystoreManager.getPrivateKeyPem(key)
-            ?: error("Stored SSH key is not encrypted; re-import it before connecting")
-        return SshAuth.PublicKey(pem)
+            ?: error("Selected SSH key is unavailable. Generate a replacement and update this host.")
+        return HardwareSshKeyStore.auth(key)
     }
 
     private suspend fun buildJumpAuth(host: HostEntity): SshAuth? =
