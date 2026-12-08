@@ -6,6 +6,8 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+val standaloneTabletTest = providers.gradleProperty("standaloneTabletTest").orNull == "true"
+
 android {
     namespace = "com.sshborg"
     compileSdk = 37
@@ -35,8 +37,10 @@ android {
 
     buildTypes {
         debug {
-            applicationIdSuffix = ".debug"
-            manifestPlaceholders["appLabel"] = "SSHBorgDebug"
+            // A separate package lets this APK coexist with earlier test builds signed by CI.
+            applicationIdSuffix = if (standaloneTabletTest) ".biometrictest" else ".debug"
+            manifestPlaceholders["appLabel"] =
+                if (standaloneTabletTest) "SSHBorg Biometric Test" else "SSHBorgDebug"
         }
         release {
             signingConfig = signingConfigs.getByName("release")
