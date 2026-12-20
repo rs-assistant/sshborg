@@ -7,6 +7,7 @@ plugins {
 }
 
 val standaloneTabletTest = providers.gradleProperty("standaloneTabletTest").orNull == "true"
+val biometricRelease = providers.gradleProperty("biometricRelease").orNull == "true"
 
 android {
     namespace = "com.sshborg"
@@ -43,11 +44,12 @@ android {
                 if (standaloneTabletTest) "SSHBorg Biometric Test" else "SSHBorgDebug"
         }
         release {
+            if (biometricRelease) applicationIdSuffix = ".biometric"
             signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            manifestPlaceholders["appLabel"] = "SSHBorg"
+            manifestPlaceholders["appLabel"] = if (biometricRelease) "SSHBorg Biometric" else "SSHBorg"
         }
     }
 
